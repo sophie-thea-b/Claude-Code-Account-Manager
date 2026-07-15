@@ -68,3 +68,27 @@ export interface EntryRow {
   email: string | null;
   savedAt: number | null;
 }
+
+// One usage window (5-hour or weekly). utilization is normalized to 0–100 percent.
+export interface UsageWindow {
+  utilization: number;
+  resetsAt: string; // ISO-8601
+}
+
+// Normalized usage for one account, from either the usage endpoint or the
+// rate-limit-header fallback.
+export interface UsageReport {
+  fiveHour: UsageWindow | null;
+  sevenDay: UsageWindow | null;
+  sevenDayOpus: UsageWindow | null;
+  sevenDaySonnet: UsageWindow | null;
+  source: 'usage-endpoint' | 'ratelimit-headers';
+  fetchedAt: number;
+}
+
+// Result of a token refresh. Refresh tokens rotate, so the caller MUST persist these.
+export interface RefreshedTokens {
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: number | null;
+}

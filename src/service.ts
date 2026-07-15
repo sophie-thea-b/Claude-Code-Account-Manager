@@ -17,10 +17,20 @@ import {
   syncEntry,
   removeAt,
   rename,
+  updateEntryOauth,
 } from './store.js';
+import { getUsage, refreshAccessToken, UsageError } from './usage.js';
 import { BACKUP_DIR } from './config.js';
 import { CliError } from './errors.js';
-import type { LiveSnapshot, CapturedSnapshot, StoreEntry, EntryRow } from './types.js';
+import type {
+  LiveSnapshot,
+  CapturedSnapshot,
+  Store,
+  StoreEntry,
+  OAuthBlob,
+  EntryRow,
+  UsageReport,
+} from './types.js';
 
 export interface ListResult {
   entries: EntryRow[];
@@ -194,4 +204,156 @@ export function renameEntry(ref: string | undefined, newName: string | undefined
   const previous = rename(store, target.index, newName);
   saveStore(store);
   return { previous, newName };
+}
+
+export interface UsageEntryResult {
+  name: string;
+  index: number;
+  active: boolean;
+  subscription: string | null;
+  email: string | null;
+  report: UsageReport | null;
+  unavailable: boolean;
+  reason: string | null;
+  refreshed: boolean; // whether we rotated this token to read usage
+}
+
+const EXPIRY_SKEW_MS = 60_000;
+
+function isExpired(oauth: OAuthBlob | null | undefined): boolean {
+  if (!oauth || typeof oauth.expiresAt !== 'number') return false;
+  return Date.now() >= oauth.expiresAt - EXPIRY_SKEW_MS;
+}
+
+// Stable per-account cache key so token rotation doesn't bust the usage cache.
+function cacheKeyFor(entry: StoreEntry): string {
+  return entry.account?.oauthAccount?.accountUuid || `name:${entry.name}`;
+}
+
+function reasonFor(e: UsageError): string {
+  switch (e.code) {
+    case 'rate-limited':
+      return 'rate limited — try again shortly';
+    case 'unauthorized':
+      return 'login expired — switch to it in Claude Code, then re-add';
+    case 'forbidden':
+      return 'token lacks usage permission';
+    case 'network':
+      return 'network error';
+    default:
+      return e.message || 'usage unavailable';
+  }
+}
+
+// Refresh a stored entry's tokens and persist them. For the active login, also
+// write the rotated tokens back to the live credentials so Claude Code stays in
+// sync. Returns true if a refresh happened.
+async function refreshEntry(
+  store: Store,
+  entry: StoreEntry,
+  index: number,
+  active: boolean,
+): Promise<boolean> {
+  const rt = entry.oauth?.refreshToken;
+  if (!rt) return false;
+  const tokens = await refreshAccessToken(rt);
+  const patch: Partial<OAuthBlob> = {
+    accessToken: tokens.accessToken,
+    refreshToken: tokens.refreshToken,
+  };
+  if (tokens.expiresAt !== null) patch.expiresAt = tokens.expiresAt;
+  updateEntryOauth(store, index, patch);
+  saveStore(store);
+  if (active) applyOauth(store.tokens[index].oauth);
+  return true;
+}
+
+async function reportFor(
+  store: Store,
+  entry: StoreEntry,
+  index: number,
+  activeIndex: number,
+  refreshIfExpired: boolean,
+): Promise<UsageEntryResult> {
+  const active = index === activeIndex;
+  const base = {
+    name: entry.name,
+    index,
+    active,
+    subscription: entry.oauth?.subscriptionType ?? null,
+    email: entry.account?.oauthAccount?.emailAddress ?? null,
+  };
+  const fail = (reason: string, refreshed = false): UsageEntryResult => ({
+    ...base,
+    report: null,
+    unavailable: true,
+    reason,
+    refreshed,
+  });
+
+  // Prefer Claude Code's live token for the active login — it keeps it fresh, and
+  // refreshing it ourselves would rotate the token out from under Claude Code.
+  let accessToken = active
+    ? (getCurrentOauth()?.accessToken ?? entry.oauth?.accessToken)
+    : entry.oauth?.accessToken;
+  let refreshed = false;
+
+  // Proactively refresh only dormant (non-active) tokens that are clearly expired.
+  if (!active && refreshIfExpired && isExpired(entry.oauth)) {
+    try {
+      refreshed = await refreshEntry(store, entry, index, active);
+      if (refreshed) accessToken = store.tokens[index].oauth.accessToken;
+    } catch {
+      // Ignore; the fetch below will surface the failure as unavailable.
+    }
+  }
+
+  if (!accessToken) return fail('no access token saved', refreshed);
+
+  const cacheKey = cacheKeyFor(entry);
+  try {
+    const report = await getUsage({ accessToken, cacheKey });
+    return { ...base, report, unavailable: false, reason: null, refreshed };
+  } catch (err) {
+    const e = err as UsageError;
+    // One reactive refresh attempt if the token was rejected.
+    if (e.code === 'unauthorized' && refreshIfExpired && entry.oauth?.refreshToken) {
+      try {
+        refreshed = (await refreshEntry(store, entry, index, active)) || refreshed;
+        const token = store.tokens[index].oauth.accessToken;
+        if (!token) return fail('no access token saved', refreshed);
+        const report = await getUsage({ accessToken: token, cacheKey, force: true });
+        return { ...base, report, unavailable: false, reason: null, refreshed };
+      } catch (err2) {
+        return fail(reasonFor(err2 as UsageError), refreshed);
+      }
+    }
+    return fail(reasonFor(e), refreshed);
+  }
+}
+
+// Usage for one saved token (by name or index).
+export async function usageForEntry(
+  ref: string | undefined,
+  opts: { refreshIfExpired?: boolean } = {},
+): Promise<UsageEntryResult> {
+  const store = loadStore();
+  const target = resolveRef(store, ref);
+  const activeIndex = indexOfCurrent(store, peekCurrent());
+  return reportFor(store, target.entry, target.index, activeIndex, opts.refreshIfExpired ?? true);
+}
+
+// Usage for every saved token. Queries sequentially to stagger requests against
+// the throttled endpoint; individual failures degrade to `unavailable`.
+export async function usageForAll(
+  opts: { refreshIfExpired?: boolean } = {},
+): Promise<UsageEntryResult[]> {
+  const store = loadStore();
+  const activeIndex = indexOfCurrent(store, peekCurrent());
+  const refreshIfExpired = opts.refreshIfExpired ?? true;
+  const results: UsageEntryResult[] = [];
+  for (let i = 0; i < store.tokens.length; i++) {
+    results.push(await reportFor(store, store.tokens[i], i, activeIndex, refreshIfExpired));
+  }
+  return results;
 }

@@ -95,3 +95,9 @@ export function rename(store: Store, index: number, newName: string): string {
   store.tokens[index].name = newName;
   return previous;
 }
+
+// Merge refreshed token fields into a stored entry's oauth blob, preserving the
+// rest (subscriptionType, scopes). Used after a background token refresh.
+export function updateEntryOauth(store: Store, index: number, patch: Partial<OAuthBlob>): void {
+  Object.assign(store.tokens[index].oauth, patch);
+}

@@ -23,3 +23,23 @@ export const BACKUP_DIR = path.join(STORE_DIR, 'backups');
 
 // How many credential backups to retain before pruning the oldest.
 export const MAX_BACKUPS = 20;
+
+// Subscription-usage / OAuth API (undocumented endpoints Claude Code uses).
+// Community-discovered and unofficial; they may change or throttle. All network
+// access is isolated in usage.ts, so this is the only place these live.
+export const OAUTH_USAGE_URL = 'https://api.anthropic.com/api/oauth/usage';
+export const MESSAGES_URL = 'https://api.anthropic.com/v1/messages';
+export const OAUTH_TOKEN_URL = 'https://platform.claude.com/v1/oauth/token';
+export const OAUTH_CLIENT_ID = '9d1c250a-e61b-44d9-88ed-5944d1962f5e';
+export const OAUTH_BETA_HEADER = 'oauth-2025-04-20';
+export const ANTHROPIC_VERSION = '2023-06-01';
+
+// Sent as User-Agent; a non-claude-code UA triggers aggressive 429s. Overridable
+// so it can be kept current if Anthropic starts checking the version.
+export const USAGE_USER_AGENT = process.env.CLAUDE_TOKEN_USER_AGENT || 'claude-code/1.0.0';
+
+// Cheap model for the header-probe fallback (~1 output token per poll).
+export const PROBE_MODEL = 'claude-haiku-4-5-20251001';
+
+// Minimum time between live usage fetches per account (the endpoint is throttled).
+export const USAGE_CACHE_TTL_MS = 180_000;
