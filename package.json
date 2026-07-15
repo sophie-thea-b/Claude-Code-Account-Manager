@@ -1,0 +1,16 @@
+{
+  "name": "claude-token",
+  "version": "1.0.0",
+  "description": "Switch between Claude Code subscription login tokens by name or index.",
+  "type": "module",
+  "bin": {
+    "claude-token": "cli.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "files": [
+    "cli.mjs",
+    "src"
+  ]
+}

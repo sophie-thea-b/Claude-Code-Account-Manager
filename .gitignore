@@ -1,0 +1,6 @@
+# macOS / IDE noise
+.DS_Store
+.idea/
+
+# Node deps (none yet; for the upcoming GUI work)
+node_modules/
