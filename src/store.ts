@@ -6,15 +6,16 @@ import fs from 'node:fs';
 import { STORE_DIR, STORE_PATH } from './config.js';
 import { readJson, writeJson, exists, clone } from './json.js';
 import { CliError } from './errors.js';
+import type { Store, StoreEntry, LiveSnapshot, CapturedSnapshot, OAuthBlob } from './types.js';
 
-export function loadStore() {
+export function loadStore(): Store {
   if (!exists(STORE_PATH)) return { tokens: [] };
-  const store = readJson(STORE_PATH);
+  const store = readJson<Store>(STORE_PATH);
   if (!Array.isArray(store.tokens)) store.tokens = [];
   return store;
 }
 
-export function saveStore(store) {
+export function saveStore(store: Store): void {
   fs.mkdirSync(STORE_DIR, { recursive: true });
   writeJson(STORE_PATH, store);
 }
@@ -23,7 +24,7 @@ export function saveStore(store) {
 // Matches by stable account identity (accountUuid) first, since Claude Code
 // rotates both access and refresh tokens during use; token equality is only a
 // fallback for entries saved without a profile.
-export function indexOfCurrent(store, snapshot) {
+export function indexOfCurrent(store: Store, snapshot: LiveSnapshot | null): number {
   if (!snapshot) return -1;
   const uuid = snapshot.account?.oauthAccount?.accountUuid;
   if (uuid) {
@@ -34,13 +35,13 @@ export function indexOfCurrent(store, snapshot) {
   if (!oauth) return -1;
   return store.tokens.findIndex(
     (t) =>
-      (oauth.refreshToken && t.oauth?.refreshToken === oauth.refreshToken) ||
-      (oauth.accessToken && t.oauth?.accessToken === oauth.accessToken),
+      (!!oauth.refreshToken && t.oauth?.refreshToken === oauth.refreshToken) ||
+      (!!oauth.accessToken && t.oauth?.accessToken === oauth.accessToken),
   );
 }
 
 // Resolve a CLI argument that is either a name or a numeric index to an entry.
-export function resolveRef(store, arg) {
+export function resolveRef(store: Store, arg: string | undefined): { entry: StoreEntry; index: number } {
   if (arg === undefined || arg === '') throw new CliError('missing token name or index');
   if (/^\d+$/.test(arg)) {
     const index = Number(arg);
@@ -55,8 +56,13 @@ export function resolveRef(store, arg) {
 }
 
 // Create or replace the entry named `name` with a snapshot { oauth, account }.
-export function upsert(store, name, snapshot, savedAt) {
-  const entry = {
+export function upsert(
+  store: Store,
+  name: string,
+  snapshot: CapturedSnapshot,
+  savedAt: number,
+): { entry: StoreEntry; created: boolean } {
+  const entry: StoreEntry = {
     name,
     oauth: clone(snapshot.oauth),
     account: snapshot.account ? clone(snapshot.account) : null,
@@ -71,17 +77,17 @@ export function upsert(store, name, snapshot, savedAt) {
 
 // Refresh a stored entry's snapshot in place (used when switching away). Keeps a
 // previously captured account profile if the live one cannot be read.
-export function syncEntry(store, index, snapshot, savedAt) {
-  store.tokens[index].oauth = clone(snapshot.oauth);
+export function syncEntry(store: Store, index: number, snapshot: LiveSnapshot, savedAt: number): void {
+  store.tokens[index].oauth = clone(snapshot.oauth) as OAuthBlob;
   if (snapshot.account) store.tokens[index].account = clone(snapshot.account);
   store.tokens[index].savedAt = savedAt;
 }
 
-export function removeAt(store, index) {
+export function removeAt(store: Store, index: number): StoreEntry {
   return store.tokens.splice(index, 1)[0];
 }
 
-export function rename(store, index, newName) {
+export function rename(store: Store, index: number, newName: string): string {
   if (store.tokens.some((t, i) => t.name === newName && i !== index)) {
     throw new CliError(`a token named '${newName}' already exists`);
   }

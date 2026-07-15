@@ -2,5 +2,8 @@
 .DS_Store
 .idea/
 
-# Node deps (none yet; for the upcoming GUI work)
+# Node deps
 node_modules/
+
+# TypeScript build output (shipped via package.json "files", built on publish)
+dist/

@@ -4,13 +4,21 @@
   "description": "Switch between Claude Code subscription login tokens by name or index.",
   "type": "module",
   "bin": {
-    "claude-token": "cli.mjs"
+    "claude-token": "dist/bin.js"
   },
   "engines": {
     "node": ">=18"
   },
   "files": [
-    "cli.mjs",
-    "src"
-  ]
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^26.1.1",
+    "typescript": "^7.0.2"
+  }
 }

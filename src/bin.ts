@@ -4,6 +4,6 @@
 // (.credentials.json on Windows/Linux, the Keychain on macOS), leaving all
 // other config (MCP auth, settings, history) untouched.
 
-import { run } from './src/cli.js';
+import { run } from './cli.js';
 
 run(process.argv.slice(2));

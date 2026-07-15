@@ -12,73 +12,84 @@ to take effect.
 ## Technology Stack
 
 ### Core Technologies
-- **Language**: Plain JavaScript, ES modules (`"type": "module"`). No TypeScript.
-- **Runtime**: Node.js `>=18`. Uses only built-ins (`node:fs`, `node:os`, `node:path`, `node:child_process`).
-- **Framework / dependencies**: **None.** Zero runtime and dev dependencies; no lockfile, no `node_modules`.
+- **Language**: TypeScript (strict), ES modules (`"type": "module"`). Compiled to JS with `tsc`.
+- **Runtime**: Node.js `>=18`. Uses only built-ins (`node:fs`, `node:os`, `node:path`,
+  `node:child_process`) — **zero runtime dependencies.**
+- **Dev dependencies**: `typescript` and `@types/node` only (for the build + type-check).
+  `package-lock.json` is committed.
 
 ### Distribution
-- Published as a `bin` package: `claude-token` → `cli.mjs` (see `package.json`).
-- `files` whitelist ships `cli.mjs` and `src/` only.
+- Published as a `bin` package: `claude-token` → `dist/bin.js` (compiled; see `package.json`).
+- `files` whitelist ships `dist/` only (compiled `.js` + `.d.ts`); built on publish via
+  the `prepublishOnly` script.
 
 ### Development & Testing
-- **No build step, bundler, or transpiler** — the CLI runs directly from source via Node.
-- **No test suite, linter, or type checker** exists. `src/backend.js` reads
-  `CLAUDE_TOKEN_BACKEND=file|keychain` to force a backend (intended for testing), but no
-  test harness is present.
-- **No CI/CD, Docker, or `.npmrc`/`.gitignore` at the repo root.** The working tree is not
-  currently a git repository.
+- **Build**: `npm run build` (`tsc` → `dist/`). **Type-check only**: `npm run typecheck`
+  (`tsc --noEmit`). `dist/` is git-ignored and produced by the build.
+- **No test suite or linter** exists. `src/backend.ts` reads `CLAUDE_TOKEN_BACKEND=file|keychain`
+  to force a backend (intended for testing), but no test harness is present.
+- **No CI/CD or Docker.** `.gitignore` covers `node_modules/`, `dist/`, and OS/IDE noise.
 
 ## Project Architecture
 
 ```
 Claude-Token-Switcher/
-├── cli.mjs            # bin entry point (shebang); calls run(process.argv.slice(2))
 ├── package.json
+├── tsconfig.json      # strict; compiles src/ → dist/ (nodenext ESM)
 └── src/
-    ├── cli.js         # argv parsing, ROUTES table, help text, error handling, exit codes
-    ├── commands.js    # command handlers; orchestrates the modules below
-    ├── credentials.js # gateway to the live OAuth blob (claudeAiOauth) + backups
-    ├── account.js     # gateway to the cached account profile in .claude.json
-    ├── backend.js     # platform credential storage: file vs macOS Keychain
-    ├── store.js       # the tool's named-token repository (on-disk shape + lookups)
-    ├── config.js      # filesystem paths + tunables (single source of truth)
-    ├── format.js      # all output/presentation helpers
-    ├── json.js        # low-level JSON fs read/write (writes mode 0o600)
-    └── errors.js      # CliError type
+    ├── bin.ts         # bin entry point (shebang); calls run(process.argv.slice(2))
+    ├── cli.ts         # argv parsing, ROUTES table, help text, error handling, exit codes
+    ├── commands.ts    # CLI printers: call the service, render via format.ts (no orchestration)
+    ├── service.ts     # orchestration shared by CLI + future GUI; returns data, never prints
+    ├── credentials.ts # gateway to the live OAuth blob (claudeAiOauth) + backups
+    ├── account.ts     # gateway to the cached account profile in .claude.json
+    ├── backend.ts     # platform credential storage: file vs macOS Keychain
+    ├── store.ts       # the tool's named-token repository (on-disk shape + lookups)
+    ├── config.ts      # filesystem paths + tunables (single source of truth)
+    ├── format.ts      # all output/presentation helpers
+    ├── json.ts        # low-level JSON fs read/write (writes mode 0o600)
+    ├── types.ts       # shared on-disk + display-row type definitions
+    └── errors.ts      # CliError type
 ```
 
 The design is layered (ports-and-adapters). Every file carries a header comment declaring
 its one responsibility; keep those boundaries intact when extending.
 
 ```
-cli.js  (routing, printing, exit codes)
-  └─> commands.js  (orchestration only)
-        ├─> credentials.js ─┐
-        ├─> account.js ─────┼─> json.js   (all fs-JSON goes through here)
-        ├─> store.js ───────┘
-        ├─> backend.js  (credentials.js delegates physical storage here)
-        └─> format.js   (rendering)
-  config.js  (paths/tunables, imported widely)   errors.js  (CliError)
+bin.ts  (executable shim)
+  └─> cli.ts  (routing, printing, exit codes)
+        └─> commands.ts  (CLI printers: render service results via format.ts)
+              └─> service.ts  (orchestration; returns data, no printing)
+                    ├─> credentials.ts ─┐
+                    ├─> account.ts ─────┼─> json.ts   (all fs-JSON goes through here)
+                    ├─> store.ts ───────┘
+                    └─> backend.ts  (credentials.ts delegates physical storage here)
+  format.ts (rendering)   types.ts (shared types)
+  config.ts (paths/tunables, imported widely)   errors.ts (CliError)
 ```
 
 ### Folder / file descriptions
-- **`cli.mjs`** — Executable shim. Imports `run` from `src/cli.js`.
-- **`src/cli.js`** — The only layer that prints errors and sets `process.exitCode`. Maps
+- **`src/bin.ts`** — Executable shim (shebang). Imports `run` from `src/cli.ts`.
+- **`src/cli.ts`** — The only layer that prints errors and sets `process.exitCode`. Maps
   command names + aliases to handlers via the `ROUTES` table; renders `HELP`.
-- **`src/commands.js`** — Handlers (`add`, `list`, `swap`, `current`, `remove`,
-  `renameToken`). Holds no file-shape knowledge and no ad-hoc formatting — it composes the
-  gateways, the store, and the formatter.
-- **`src/credentials.js` / `src/account.js` / `src/store.js`** — The three gateways. Each is
+- **`src/commands.ts`** — CLI printers (`add`, `list`, `swap`, `current`, `remove`,
+  `renameToken`). Each calls the matching `service.ts` function and renders the result via
+  `format.ts`. All console output and user-facing wording lives here; no orchestration.
+- **`src/service.ts`** — The orchestration layer shared by the CLI and (later) the GUI. Composes
+  the gateways and the store to perform each operation, and returns plain, display-safe data
+  objects (no secrets, no printing). This is what a GUI front-end imports.
+- **`src/credentials.ts` / `src/account.ts` / `src/store.ts`** — The three gateways. Each is
   the *only* module that knows the shape of its respective file (live OAuth blob; cached
   account profile; the named-token store).
-- **`src/backend.js`** — Where the live credential blob physically lives per platform.
-- **`src/config.js` / `src/format.js` / `src/json.js` / `src/errors.js`** — Shared
-  foundations (see conventions below).
+- **`src/backend.ts`** — Where the live credential blob physically lives per platform.
+- **`src/config.ts` / `src/format.ts` / `src/json.ts` / `src/types.ts` / `src/errors.ts`** —
+  Shared foundations (see conventions below).
 
 ## Development Practices
 
 ### Commands
-Defined in the `ROUTES` table and `HELP` text in `src/cli.js`; implemented in `src/commands.js`.
+Defined in the `ROUTES` table and `HELP` text in `src/cli.ts`; printed by `src/commands.ts`;
+orchestrated by `src/service.ts`.
 
 | Command | Aliases | Action |
 |---|---|---|
@@ -89,56 +100,65 @@ Defined in the `ROUTES` table and `HELP` text in `src/cli.js`; implemented in `s
 | `rename <name\|idx> <new>` | — | Rename a saved token |
 | `remove <name\|index>` | `rm`, `delete` | Delete a saved token |
 
-To add a command: write a handler in `commands.js`, then wire the name (and any aliases)
-into `ROUTES` in `cli.js`. Keep all printing and exit-code handling in `cli.js`.
+To add a command: add the orchestration to `service.ts` (returning a data object), write a thin
+printer in `commands.ts`, then wire the name (and any aliases) into `ROUTES` in `cli.ts`. Keep
+all printing and exit-code handling in the CLI layer.
 
 ### Data & Storage
 Three distinct on-disk stores, each behind a dedicated gateway. All paths live in
-`src/config.js` (which honours `CLAUDE_CONFIG_DIR`) — **never hardcode a path.**
+`src/config.ts` (which honours `CLAUDE_CONFIG_DIR`) — **never hardcode a path.**
 
 1. **Live OAuth token** (`claudeAiOauth`) — `~/.claude/.credentials.json` on Windows/Linux,
    or the macOS login Keychain item `"Claude Code-credentials"`. Reached only via
-   `credentials.js`, which delegates physical storage to `backend.js`.
+   `credentials.ts`, which delegates physical storage to `backend.ts`.
 2. **Cached account profile** (`oauthAccount`, `userID`) — `~/.claude.json`. Reached only via
-   `account.js`. This is what makes `/status` show the right email/org, so a swap must move
+   `account.ts`. This is what makes `/status` show the right email/org, so a swap must move
    it together with the token.
 3. **The tool's own named-token store** — `~/.claude-token/tokens.json`; backups in
    `~/.claude-token/backups/` (kept to `MAX_BACKUPS = 20`, oldest pruned). Reached only via
-   `store.js`. An entry is `{ name, oauth, account, savedAt }` where `account` is
+   `store.ts`. An entry is `{ name, oauth, account, savedAt }` where `account` is
    `{ oauthAccount, userID }` or `null`.
 
 **Identity matching (key invariant):** Claude Code rotates both access and refresh tokens
-during use, so `store.js indexOfCurrent` matches a live login to a stored entry by the
+during use, so `store.ts indexOfCurrent` matches a live login to a stored entry by the
 stable `account.oauthAccount.accountUuid` first, falling back to token equality only for
 entries saved without a profile. `swap` therefore also re-syncs the outgoing account's live
 token back into the store before overwriting, so nothing rotated mid-session is lost.
 
 ### macOS Keychain backend
-`backend.js` uses the `security(1)` CLI on macOS. When editing it, preserve two safeguards:
+`backend.ts` uses the `security(1)` CLI on macOS. When editing it, preserve two safeguards:
 secrets are fed via stdin (`security -i`) so they never appear in the process list, and
 values are escaped through `securityQuote`. Older macOS setups store credentials in the file
 instead of the Keychain, so both read and write fall back to `fileBackend` when the Keychain
 item is absent.
 
 ### Conventions to follow
-- **Route all JSON fs work through `src/json.js`** (`readJson` / `writeJson` / `exists` /
+- **Keep orchestration in `service.ts` and printing in `commands.ts`.** The service returns
+  plain, secret-free data objects and never prints; the CLI printers render those via
+  `format.ts`. This is what lets the CLI and the GUI share one code path.
+- **Shared types live in `src/types.ts`.** The on-disk shapes (`OAuthBlob`, `AccountProfile`,
+  `StoreEntry`, …) and the display-safe `EntryRow` are defined once there.
+- **Route all JSON fs work through `src/json.ts`** (`readJson` / `writeJson` / `exists` /
   `clone`). `writeJson` deliberately writes `mode: 0o600` because these files hold
   credentials — don't reintroduce raw `fs`/`JSON` calls elsewhere.
-- **Throw `CliError`** (from `src/errors.js`), not a generic `Error`, for expected
-  user-facing failures. Only `cli.js` catches and prints them; an unexpected error rethrows
+- **Throw `CliError`** (from `src/errors.ts`), not a generic `Error`, for expected
+  user-facing failures. Only `cli.ts` catches and prints them; an unexpected error rethrows
   and surfaces a stack trace.
-- **Render tokens only through `src/format.js`** (`subscriptionLabel`, `accountLabel`,
+- **Render tokens only through `src/format.ts`** (`subscriptionLabel`, `accountLabel`,
   `savedStatus`, `describeEntry`, `entryRow`) so `list` output and one-line descriptions
-  never drift apart. No inline formatting in `commands.js`.
-- **Keep file-shape knowledge inside its gateway.** `credentials.js` owns `claudeAiOauth`;
-  `account.js` owns `oauthAccount`/`userID`; `store.js` owns the token-store shape. Both
+  never drift apart. The display fallbacks (`unknown`, `(no profile)`) live here; the service
+  passes raw values (or `null`). No inline formatting in `commands.ts`.
+- **Keep file-shape knowledge inside its gateway.** `credentials.ts` owns `claudeAiOauth`;
+  `account.ts` owns `oauthAccount`/`userID`; `store.ts` owns the token-store shape. Both
   `applyOauth` and `applyAccountProfile` edit only their specific fields and leave the rest
   of each file untouched — that is what "switch only the login" means.
 
 ## Running & Verifying
-- Run locally: `node cli.mjs <command>` (or `./cli.mjs` — it has a shebang).
-- To exercise safely without touching the real Claude Code config, point it at a scratch
-  location with `CLAUDE_CONFIG_DIR=/tmp/claude-test` and/or force a backend with
-  `CLAUDE_TOKEN_BACKEND=file`.
-- There are no automated tests to run; verify changes by driving the affected command and
-  inspecting `~/.claude-token/tokens.json`, the backups directory, and the credential store.
+- Build first: `npm run build`, then run `node dist/bin.js <command>` (or the linked
+  `claude-token` bin). `npm run typecheck` checks types without emitting.
+- To exercise safely without touching the real Claude Code config, override `HOME` (and/or
+  `CLAUDE_CONFIG_DIR`) to a scratch location and force the file backend with
+  `CLAUDE_TOKEN_BACKEND=file`. Note the token store path derives from `HOME`, so overriding
+  `HOME` is what fully sandboxes it (config.ts derives every path from `os.homedir()`).
+- There are no automated tests; verify changes by driving the affected command and inspecting
+  `~/.claude-token/tokens.json`, the backups directory, and the credential store.

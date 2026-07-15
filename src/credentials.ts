@@ -8,8 +8,9 @@ import { BACKUP_DIR, MAX_BACKUPS } from './config.js';
 import { readCredentials, writeCredentials, credentialsLocation } from './backend.js';
 import { writeJson, clone } from './json.js';
 import { CliError } from './errors.js';
+import type { CredentialsBlob, OAuthBlob } from './types.js';
 
-function readBlob() {
+function readBlob(): CredentialsBlob {
   const creds = readCredentials();
   if (creds === null) {
     throw new CliError(
@@ -21,19 +22,19 @@ function readBlob() {
 }
 
 // The active subscription OAuth blob, or null if not logged in.
-export function getCurrentOauth() {
+export function getCurrentOauth(): OAuthBlob | null {
   return readBlob().claudeAiOauth || null;
 }
 
 // Replace only the subscription OAuth blob, leaving MCP auth and everything else intact.
-export function applyOauth(oauth) {
+export function applyOauth(oauth: OAuthBlob): void {
   const creds = readBlob();
   creds.claudeAiOauth = clone(oauth);
   writeCredentials(creds);
 }
 
 // Snapshot the credentials before mutating them; returns the backup path.
-export function backupCredentials(timestamp) {
+export function backupCredentials(timestamp: string): string {
   fs.mkdirSync(BACKUP_DIR, { recursive: true });
   const stamp = timestamp.replace(/[:.]/g, '-');
   const dest = path.join(BACKUP_DIR, `credentials-${stamp}.json`);
@@ -42,7 +43,7 @@ export function backupCredentials(timestamp) {
   return dest;
 }
 
-function pruneBackups() {
+function pruneBackups(): void {
   const files = fs
     .readdirSync(BACKUP_DIR)
     .filter((f) => f.startsWith('credentials-'))

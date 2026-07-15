@@ -7,13 +7,20 @@ import { execFileSync } from 'node:child_process';
 import { CREDENTIALS_PATH } from './config.js';
 import { readJson, writeJson, exists } from './json.js';
 import { CliError } from './errors.js';
+import type { CredentialsBlob } from './types.js';
 
 const KEYCHAIN_SERVICE = 'Claude Code-credentials';
 
-const fileBackend = {
+interface Backend {
+  read(): CredentialsBlob | null;
+  write(data: CredentialsBlob): void;
+  location(): string;
+}
+
+const fileBackend: Backend = {
   read() {
     if (!exists(CREDENTIALS_PATH)) return null;
-    return readJson(CREDENTIALS_PATH);
+    return readJson<CredentialsBlob>(CREDENTIALS_PATH);
   },
   write(data) {
     writeJson(CREDENTIALS_PATH, data);
@@ -25,32 +32,38 @@ const fileBackend = {
 
 // Escape a value for the security(1) command-line parser: wrap in double
 // quotes with backslash-escaped backslashes and quotes.
-function securityQuote(value) {
+function securityQuote(value: string): string {
   return '"' + value.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
 }
 
-function runSecurity(args, input) {
+interface SecurityResult {
+  ok: boolean;
+  stdout?: string;
+  status?: number;
+  stderr?: string;
+}
+
+function runSecurity(args: string[], input?: string): SecurityResult {
   try {
-    return {
-      ok: true,
-      stdout: execFileSync('security', args, {
-        input,
-        encoding: 'utf8',
-        stdio: ['pipe', 'pipe', 'pipe'],
-      }),
-    };
+    const stdout = execFileSync('security', args, {
+      input,
+      encoding: 'utf8',
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    return { ok: true, stdout };
   } catch (err) {
-    return { ok: false, status: err.status, stderr: String(err.stderr || err.message) };
+    const e = err as { status?: number; stderr?: Buffer | string; message?: string };
+    return { ok: false, status: e.status, stderr: String(e.stderr || e.message) };
   }
 }
 
 // Some macOS setups (older Claude Code versions) use the credentials file
 // instead of the Keychain; reads and writes must then both target the file.
-function keychainItemExists() {
+function keychainItemExists(): boolean {
   return runSecurity(['find-generic-password', '-s', KEYCHAIN_SERVICE]).ok;
 }
 
-const keychainBackend = {
+const keychainBackend: Backend = {
   read() {
     const res = runSecurity(['find-generic-password', '-s', KEYCHAIN_SERVICE, '-w']);
     if (!res.ok) {
@@ -58,7 +71,7 @@ const keychainBackend = {
       return null;
     }
     try {
-      return JSON.parse(res.stdout.trim());
+      return JSON.parse((res.stdout ?? '').trim()) as CredentialsBlob;
     } catch {
       throw new CliError(`Keychain item "${KEYCHAIN_SERVICE}" does not contain valid JSON`);
     }
@@ -79,7 +92,9 @@ const keychainBackend = {
       `-w ${securityQuote(json)}\n`;
     const res = runSecurity(['-i'], command);
     if (!res.ok) {
-      throw new CliError(`failed to write Keychain item "${KEYCHAIN_SERVICE}": ${res.stderr.trim()}`);
+      throw new CliError(
+        `failed to write Keychain item "${KEYCHAIN_SERVICE}": ${(res.stderr ?? '').trim()}`,
+      );
     }
   },
   location() {
@@ -89,7 +104,7 @@ const keychainBackend = {
 };
 
 // CLAUDE_TOKEN_BACKEND=file|keychain overrides platform detection (mainly for testing).
-function selectBackend() {
+function selectBackend(): Backend {
   const forced = process.env.CLAUDE_TOKEN_BACKEND;
   if (forced === 'file') return fileBackend;
   if (forced === 'keychain') return keychainBackend;
@@ -99,15 +114,15 @@ function selectBackend() {
 const backend = selectBackend();
 
 // The parsed credential blob, or null if not present.
-export function readCredentials() {
+export function readCredentials(): CredentialsBlob | null {
   return backend.read();
 }
 
-export function writeCredentials(data) {
+export function writeCredentials(data: CredentialsBlob): void {
   backend.write(data);
 }
 
 // Human-readable description of where the live credentials are stored.
-export function credentialsLocation() {
+export function credentialsLocation(): string {
   return backend.location();
 }

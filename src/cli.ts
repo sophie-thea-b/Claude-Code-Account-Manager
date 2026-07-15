@@ -6,8 +6,10 @@ import { CliError } from './errors.js';
 import { BACKUP_DIR } from './config.js';
 import { credentialsLocation } from './backend.js';
 
+type Handler = (positionals: string[]) => void;
+
 // Command name (and aliases) -> handler taking positional args.
-const ROUTES = {
+const ROUTES: Record<string, Handler> = {
   add: (p) => commands.add(p[0]),
   save: (p) => commands.add(p[0]),
   list: () => commands.list(),
@@ -23,7 +25,7 @@ const ROUTES = {
   delete: (p) => commands.remove(p[0]),
 };
 
-const HELP = () => `claude-token - switch between Claude Code subscription login tokens
+const HELP = (): string => `claude-token - switch between Claude Code subscription login tokens
 
 usage:
   claude-token add <name>             save/update the current login under a name
@@ -43,7 +45,7 @@ notes:
   A backup of the credentials is kept in ${BACKUP_DIR} on each switch.
   Restart Claude Code after switching.`;
 
-export function run(argv) {
+export function run(argv: string[]): void {
   const [cmd, ...rest] = argv;
   const positionals = rest.filter((a) => !a.startsWith('-'));
 
