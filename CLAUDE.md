@@ -25,11 +25,11 @@ to take effect.
   the `prepublishOnly` script.
 
 ### Development & Testing
-- **Build**: `npm run build` (`tsc` → `dist/`). **Type-check only**: `npm run typecheck`
+- **Build**: `pnpm run build` (`tsc` → `dist/`). **Type-check only**: `pnpm run typecheck`
   (`tsc --noEmit`). `dist/` is git-ignored and produced by the build.
-- **Tests**: `npm test` (builds, then `node --test`) runs offline unit tests in `test/*.test.mjs`
+- **Tests**: `pnpm test` (builds, then `node --test`) runs offline unit tests in `test/*.test.mjs`
   — the usage-gateway logic and format helpers, with global `fetch` mocked (no network). No linter.
-  `src/backend.ts` honors `CLAUDE_TOKEN_BACKEND=file|keychain` for sandboxed runs.
+  `src/core/backend.ts` honors `CLAUDE_TOKEN_BACKEND=file|keychain` for sandboxed runs.
 - **No CI/CD or Docker.** `.gitignore` covers `node_modules/`, `dist/`, and OS/IDE noise.
 
 ## Project Architecture
@@ -178,11 +178,12 @@ item is absent.
   of each file untouched — that is what "switch only the login" means.
 
 ## Running & Verifying
-- Build first: `npm run build`, then run `node dist/bin.js <command>` (or the linked
-  `claude-token` bin). `npm run typecheck` checks types without emitting.
+- Build first: `pnpm run build`, then run `node dist/cli/bin.js <command>` (or the linked
+  `claude-token` bin). `pnpm run typecheck` checks types without emitting.
 - To exercise safely without touching the real Claude Code config, override `HOME` (and/or
   `CLAUDE_CONFIG_DIR`) to a scratch location and force the file backend with
   `CLAUDE_TOKEN_BACKEND=file`. Note the token store path derives from `HOME`, so overriding
   `HOME` is what fully sandboxes it (config.ts derives every path from `os.homedir()`).
-- There are no automated tests; verify changes by driving the affected command and inspecting
-  `~/.claude-token/tokens.json`, the backups directory, and the credential store.
+- Beyond the offline unit tests (`pnpm test`), verify switch/keychain behavior by driving the
+  affected command and inspecting `~/.claude-token/tokens.json`, the backups directory, and the
+  credential store.

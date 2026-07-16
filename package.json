@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "description": "Switch between Claude Code subscription login tokens by name or index.",
   "type": "module",
+  "packageManager": "pnpm@10.32.1",
   "bin": {
     "claude-token": "dist/cli/bin.js"
   },
@@ -15,8 +16,9 @@
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "test": "npm run build && node --test",
-    "prepublishOnly": "npm run build"
+    "test": "pnpm run build && node --test",
+    "gui": "pnpm run build && pnpm -C gui start",
+    "prepublishOnly": "pnpm run build"
   },
   "devDependencies": {
     "@types/node": "^26.1.1",

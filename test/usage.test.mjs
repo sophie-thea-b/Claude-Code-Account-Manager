@@ -1,5 +1,5 @@
 // Offline tests for the usage gateway. Runs against the compiled dist/ output
-// with global fetch mocked, so there is no network access. Run: npm test
+// with global fetch mocked, so there is no network access. Run: pnpm test
 // (which builds first) or `node --test` after a build.
 
 import test from 'node:test';

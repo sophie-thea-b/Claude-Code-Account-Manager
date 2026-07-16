@@ -1,5 +1,5 @@
 // Offline tests for the pure display helpers used by the menu and `usage`.
-// Runs against compiled dist/. Run: npm test (builds first) or `node --test`.
+// Runs against compiled dist/. Run: pnpm test (builds first) or `node --test`.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';

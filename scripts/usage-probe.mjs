@@ -3,7 +3,7 @@
 // the service. Uses your REAL ~/.claude-token store and hits the live
 // (undocumented) usage endpoint.
 //
-//   npm run build && node scripts/usage-probe.mjs [--refresh]
+//   pnpm run build && node scripts/usage-probe.mjs [--refresh]
 //
 // Read-only by default. Pass --refresh to allow refreshing expired tokens, which
 // ROTATES and rewrites them in the store (skipped for the active login, which
