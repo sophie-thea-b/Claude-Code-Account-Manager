@@ -1,0 +1,15 @@
+// Re-export the display-safe core types the renderer needs. Type-only, so nothing
+// from the Node core enters the browser bundle.
+
+export type {
+  EntryRow,
+  UsageReport,
+  UsageWindow,
+  ListResult,
+  CurrentResult,
+  UsageEntryResult,
+  SwapResult,
+  AddResult,
+  RemoveResult,
+  RenameResult,
+} from '@claude-token/core';

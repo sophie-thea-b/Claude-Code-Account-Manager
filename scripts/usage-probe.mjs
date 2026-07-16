@@ -3,13 +3,13 @@
 // the service. Uses your REAL ~/.claude-token store and hits the live
 // (undocumented) usage endpoint.
 //
-//   pnpm run build && node scripts/usage-probe.mjs [--refresh]
+//   pnpm build && node scripts/usage-probe.mjs [--refresh]
 //
 // Read-only by default. Pass --refresh to allow refreshing expired tokens, which
 // ROTATES and rewrites them in the store (skipped for the active login, which
 // uses Claude Code's live token).
 
-import { usageForAll } from '../dist/core/service.js';
+import { usageForAll } from '../packages/core/dist/index.js';
 
 const refresh = process.argv.includes('--refresh');
 const results = await usageForAll({ refreshIfExpired: refresh });

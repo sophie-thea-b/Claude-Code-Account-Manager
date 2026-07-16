@@ -1,0 +1,277 @@
+/* Dashboard styles. OS light/dark-aware via prefers-color-scheme. Inline bar
+   widths (set on the element style attribute) rely on the CSP's style-src
+   'unsafe-inline'. */
+
+:root {
+  --bg: #f6f6f7;
+  --panel: #ffffff;
+  --border: #e2e2e5;
+  --text: #1c1c1e;
+  --muted: #6b6b70;
+  --track: #ececef;
+  --accent: #2f6fed;
+  --active: #1f9d55;
+  --danger: #d64545;
+  --tone-5h: #2f6fed;
+  --tone-wk: #a24fd6;
+  --tone-opus: #d68b2f;
+  --tone-sonnet: #2f9fd6;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1c1c1e;
+    --panel: #252528;
+    --border: #333338;
+    --text: #e6e6e8;
+    --muted: #9a9aa0;
+    --track: #333338;
+    --accent: #5b8def;
+    --active: #46c07d;
+    --danger: #e46a6a;
+    --tone-5h: #5b8def;
+    --tone-wk: #b678e6;
+    --tone-opus: #e0a24e;
+    --tone-sonnet: #57b6e6;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, system-ui, "Segoe UI", sans-serif;
+  font-size: 13px;
+}
+
+.app {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 16px 20px 28px;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+/* Header */
+.header {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+h1 {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.updated {
+  font-size: 12px;
+}
+
+.header-current {
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+/* Buttons */
+button {
+  font: inherit;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--text);
+  padding: 6px 14px;
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.refresh {
+  font-weight: 500;
+}
+
+/* Banners */
+.banner {
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  font-size: 12px;
+}
+
+.banner.notice {
+  background: color-mix(in srgb, var(--active) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--active) 40%, transparent);
+}
+
+.banner.error {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
+}
+
+.empty {
+  padding: 40px 0;
+  text-align: center;
+}
+
+.empty code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Cards */
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.card.active {
+  border-color: color-mix(in srgb, var(--active) 55%, var(--border));
+}
+
+.card.unavailable {
+  opacity: 0.85;
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.card-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--active);
+  display: inline-block;
+}
+
+.card-meta {
+  font-size: 12px;
+}
+
+.badge {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--active);
+  border: 1px solid color-mix(in srgb, var(--active) 45%, transparent);
+  border-radius: 999px;
+  padding: 2px 10px;
+}
+
+.switch {
+  margin-left: auto;
+  padding: 5px 14px;
+}
+
+/* Usage rows */
+.usage {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.usage-note {
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.unavailable-text {
+  color: var(--danger);
+}
+
+.usage-row {
+  display: grid;
+  grid-template-columns: 58px 1fr 42px 96px;
+  align-items: center;
+  gap: 10px;
+}
+
+.usage-label {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.bar {
+  height: 8px;
+  background: var(--track);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+.tone-5h {
+  background: var(--tone-5h);
+}
+.tone-wk {
+  background: var(--tone-wk);
+}
+.tone-opus {
+  background: var(--tone-opus);
+}
+.tone-sonnet {
+  background: var(--tone-sonnet);
+}
+
+.usage-pct {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  font-size: 12px;
+}
+
+.usage-reset {
+  font-size: 12px;
+  color: var(--text);
+  text-align: right;
+}

@@ -2,9 +2,9 @@
 
 ## Project Overview
 
-`claude-token` is a small command-line tool for switching between multiple Claude Code
-subscription logins by name or index. Swapping an account rewrites **only** the
-subscription login token and the cached account profile (email/org shown by `/status`),
+`claude-token` is a small tool for switching between multiple Claude Code subscription logins
+by name or index, with a CLI and an Electron dashboard. Swapping an account rewrites **only**
+the subscription login token and the cached account profile (email/org shown by `/status`),
 leaving all other Claude Code config — MCP auth, settings, history, projects — untouched.
 Each switch keeps a credentials backup. Restart Claude Code after switching for the change
 to take effect.
@@ -12,105 +12,129 @@ to take effect.
 ## Technology Stack
 
 ### Core Technologies
-- **Language**: TypeScript (strict), ES modules (`"type": "module"`). Compiled to JS with `tsc`
-  (JSX via `react-jsx` for the Ink menu).
-- **Runtime**: Node.js `>=18`. Core logic uses only built-ins (`node:fs`, `node:os`, `node:path`,
-  `node:child_process`, global `fetch`). Runtime deps: `ink` + `react` — used **only** by the
-  interactive menu, which is loaded lazily so non-interactive commands don't pay for them.
-- **Dev dependencies**: `typescript`, `@types/node`, `@types/react`. `package-lock.json` is committed.
+- **Language**: TypeScript (strict), ES modules (`"type": "module"`). Compiled with `tsc`
+  (JSX via `react-jsx`); the GUI renderer is bundled with Vite.
+- **Runtime**: Node.js `>=18`. The core uses only built-ins (`node:fs`, `node:os`, `node:path`,
+  `node:child_process`, global `fetch`) — **zero runtime dependencies**. Front-end deps stay in
+  their own package: `ink` + `react` (CLI menu, lazily imported), `electron` + `react`/`react-dom`
+  + `vite` (GUI).
+- **Package manager**: **pnpm** (workspace). Never use `npm`/`npx` here. `pnpm-lock.yaml` is
+  committed; `packageManager` pins the pnpm version.
 
 ### Distribution
-- Published as a `bin` package: `claude-token` → `dist/bin.js` (compiled; see `package.json`).
-- `files` whitelist ships `dist/` only (compiled `.js` + `.d.ts`); built on publish via
-  the `prepublishOnly` script.
+- **CLI**: `packages/cli` is the `claude-token` bin (`dist/bin.js`); `files` ships `dist/` only.
+  It depends on `@claude-token/core` via `workspace:*`, so publishing it to npm requires either
+  publishing the core too or bundling core into its `dist` at release time (decided in Phase 5).
+- **GUI**: `packages/gui` is `private` — distributed as unsigned GitHub Releases builds, never npm.
 
 ### Development & Testing
-- **Build**: `pnpm run build` (`tsc` → `dist/`). **Type-check only**: `pnpm run typecheck`
-  (`tsc --noEmit`). `dist/` is git-ignored and produced by the build.
-- **Tests**: `pnpm test` (builds, then `node --test`) runs offline unit tests in `test/*.test.mjs`
-  — the usage-gateway logic and format helpers, with global `fetch` mocked (no network). No linter.
-  `src/core/backend.ts` honors `CLAUDE_TOKEN_BACKEND=file|keychain` for sandboxed runs.
-- **No CI/CD or Docker.** `.gitignore` covers `node_modules/`, `dist/`, and OS/IDE noise.
+- **Build**: `pnpm build` (runs `pnpm -r run build` in topological order: core → cli → gui).
+  **Type-check**: `pnpm typecheck`. **Tests**: `pnpm test` (builds, then `node --test` per package).
+- Tests are offline unit tests living beside their package (`packages/core/test`,
+  `packages/cli/test`) and run against that package's compiled `dist/`, with global `fetch`
+  mocked (no network). No linter.
+- `packages/core/src/backend.ts` honors `CLAUDE_TOKEN_BACKEND=file|keychain` for sandboxed runs.
+- **No CI/CD or Docker.** `.gitignore` covers `node_modules/`, `dist/`, the renderer bundle,
+  and OS/IDE noise.
 
 ## Project Architecture
 
+A pnpm workspace: **one shared core, two front-ends**. Each package owns its own `src/`.
+
 ```
 Claude-Token-Switcher/
-├── package.json
-├── tsconfig.json          # strict; compiles src/ → dist/ (nodenext ESM, react-jsx)
-└── src/
-    ├── core/              # reusable domain logic (no presentation); the GUI will share this
-    │   ├── service.ts     # orchestration; returns data, never prints
-    │   ├── usage.ts       # gateway to the (undocumented) usage endpoints: fetch + refresh + cache
-    │   ├── credentials.ts # gateway to the live OAuth blob (claudeAiOauth) + backups
-    │   ├── account.ts     # gateway to the cached account profile in .claude.json
-    │   ├── backend.ts     # platform credential storage: file vs macOS Keychain
-    │   ├── store.ts       # the tool's named-token repository (on-disk shape + lookups)
-    │   ├── config.ts      # filesystem paths + tunables (single source of truth)
-    │   ├── json.ts        # low-level JSON fs read/write (writes mode 0o600)
-    │   ├── types.ts       # shared on-disk + display-row type definitions
-    │   └── errors.ts      # CliError type
-    └── cli/               # the CLI app (presentation only; imports core, never vice-versa)
-        ├── bin.ts         # bin entry point (shebang) → dist/cli/bin.js
-        ├── cli.ts         # argv parsing, ROUTES table, help text, error handling, exit codes
-        ├── commands.ts    # CLI printers: call the service, render via format.ts
-        ├── format.ts      # output/presentation helpers (labels, bars, countdowns)
-        └── ui/            # Ink (React) components for the interactive menu (.tsx)
-            ├── index.tsx      # runMenu launcher (builds rows, renders <Menu>)
-            ├── Menu.tsx       # container: selection, filter, key handling, layout
-            ├── TokenRow.tsx   # one token row: name + usage bits
-            ├── UsageBit.tsx   # one usage window: colored bar + percent + live reset
-            ├── types.ts       # MenuRow shape
-            └── hooks/         # React hooks (.ts)
-                ├── useNow.ts        # ticking clock for live countdowns
-                └── useTokenUsage.ts # loads + refreshes token usage
+├── pnpm-workspace.yaml        # packages/*
+├── tsconfig.base.json         # shared compiler options; each package extends it
+├── package.json               # private workspace root: build/typecheck/test/gui scripts
+├── scripts/usage-probe.mjs    # dev probe: real usage for every saved token
+└── packages/
+    ├── core/                  # @claude-token/core — domain logic, no presentation
+    │   ├── src/
+    │   │   ├── index.ts       # the package's PUBLIC API barrel (front-ends import this)
+    │   │   ├── service.ts     # orchestration; returns data, never prints
+    │   │   ├── usage.ts       # gateway to the (undocumented) usage endpoints: fetch + refresh + cache
+    │   │   ├── credentials.ts # gateway to the live OAuth blob (claudeAiOauth) + backups
+    │   │   ├── account.ts     # gateway to the cached account profile in .claude.json
+    │   │   ├── backend.ts     # platform credential storage: file vs macOS Keychain
+    │   │   ├── store.ts       # the tool's named-token repository (on-disk shape + lookups)
+    │   │   ├── config.ts      # filesystem paths + tunables (single source of truth)
+    │   │   ├── json.ts        # low-level JSON fs read/write (writes mode 0o600)
+    │   │   ├── types.ts       # shared on-disk + display-row type definitions
+    │   │   └── errors.ts      # CliError type
+    │   └── test/              # offline unit tests (usage gateway; fetch mocked)
+    ├── cli/                   # claude-token — the CLI front-end (bin)
+    │   ├── src/
+    │   │   ├── bin.ts         # bin entry point (shebang) → dist/bin.js
+    │   │   ├── cli.ts         # argv parsing, ROUTES table, help text, error handling, exit codes
+    │   │   ├── commands.ts    # CLI printers: call the service, render via format.ts
+    │   │   ├── format.ts      # output/presentation helpers (labels, bars, countdowns)
+    │   │   └── ui/            # Ink (React) components for the interactive menu (.tsx)
+    │   │       ├── index.tsx      # runMenu launcher (builds rows, renders <Menu>)
+    │   │       ├── Menu.tsx       # container: selection, filter, key handling, layout
+    │   │       ├── TokenRow.tsx   # one token row: name + usage bits
+    │   │       ├── UsageBit.tsx   # one usage window: colored bar + percent + live reset
+    │   │       ├── types.ts       # MenuRow shape
+    │   │       └── hooks/         # useNow (ticking clock) · useTokenUsage (loads/refreshes usage)
+    │   └── test/              # offline unit tests (format helpers)
+    └── gui/                   # claude-token-gui — the Electron front-end (private)
+        ├── main.js            # ESM main: BrowserWindow + ipcMain.handle → @claude-token/core
+        ├── preload.cjs        # sandboxed CJS: contextBridge → window.claudeToken.*
+        ├── index.html         # Vite entry (strict CSP)
+        ├── vite.config.ts     # base './' so the bundle loads over file://
+        └── src/               # React renderer (.tsx)
+            ├── main.tsx       # createRoot → <App/>
+            ├── App.tsx        # state, two-stage load, Switch/Refresh, countdown tick
+            ├── components/    # Header · TokenCard · UsageBar
+            ├── lib/           # api (typed bridge) · format · types (core type re-exports)
+            └── global.d.ts    # window.claudeToken declaration
 ```
 
-The design is layered (ports-and-adapters), split into a presentation-free **core** and the
-**cli** app. `cli/` imports `core/`; `core/` never imports `cli/`. Every file carries a header
-comment declaring its one responsibility; keep those boundaries intact when extending.
+The design is layered (ports-and-adapters). **Front-ends import `@claude-token/core`; the core
+never imports a front-end.** Every file carries a header comment declaring its one
+responsibility; keep those boundaries intact when extending.
 
 ```
-src/cli/  (presentation)                 src/core/  (reusable logic — shared with the GUI)
-  bin.ts → cli.ts → commands.ts ──┐
-                    menu.tsx ──────┼──►  service.ts   (orchestration; returns data, never prints)
-  format.ts (labels/bars)         │           ├─► credentials.ts ─► backend.ts
-                                  │           ├─► account.ts
-                                  └──────────►├─► store.ts
-                                              ├─► usage.ts   (undocumented usage endpoints)
-                                              └─► json.ts · config.ts · types.ts · errors.ts
+packages/cli  (presentation)          packages/core  (@claude-token/core)
+  bin.ts → cli.ts → commands.ts ─┐
+                    ui/ ──────────┼──►  index.ts  (public API barrel)
+  format.ts (labels/bars)        │         └─► service.ts  (orchestration; returns data, never prints)
+                                 │               ├─► credentials.ts ─► backend.ts
+packages/gui  (presentation)     │               ├─► account.ts
+  main.js ──ipcMain.handle───────┤               ├─► store.ts
+  preload.cjs → src/ (React)     │               ├─► usage.ts  (undocumented usage endpoints)
+                                 └──────────────►└─► json.ts · config.ts · types.ts · errors.ts
 ```
 
-### Folder / file descriptions
-- **`src/cli/bin.ts`** — Executable shim (shebang); the published bin (`dist/cli/bin.js`).
-  Imports `run` from `cli.ts`.
-- **`src/cli/cli.ts`** — The only layer that prints errors and sets `process.exitCode`. Maps
-  command names + aliases to handlers via the `ROUTES` table; renders `HELP`; launches the menu.
-- **`src/cli/commands.ts`** — CLI printers (`add`, `list`, `swap`, `current`, `remove`,
-  `renameToken`, `usage`). Each calls the matching `service.ts` function and renders via
-  `format.ts`. All console output and user-facing wording lives here; no orchestration.
-- **`src/cli/ui/`** — The interactive Ink dashboard for bare `claude-token` (TTY only):
-  `index.tsx` launches it, `Menu.tsx` is the container, `TokenRow`/`UsageBit` render rows, and
-  `hooks/` holds `useNow` (live tick) + `useTokenUsage` (data). `.tsx` components live here, kept
-  apart from the CLI's plain-`.ts` app files.
-- **`src/cli/format.ts`** — All presentation helpers (labels, usage bars, reset countdowns).
-- **`src/core/service.ts`** — The orchestration layer shared by the CLI and (later) the GUI.
-  Composes the gateways + store and returns plain, display-safe data objects (no secrets, no
-  printing). This is what a front-end imports.
-- **`src/core/usage.ts`** — Gateway to the undocumented usage endpoints (fetch, header-probe
-  fallback, token refresh, per-account cache).
-- **`src/core/credentials.ts` / `account.ts` / `store.ts`** — The three gateways. Each is the
-  *only* module that knows the shape of its respective file (live OAuth blob; cached account
-  profile; the named-token store).
-- **`src/core/backend.ts`** — Where the live credential blob physically lives per platform.
-- **`src/core/config.ts` / `json.ts` / `types.ts` / `errors.ts`** — Shared foundations
-  (see conventions below).
+### Package descriptions
+- **`packages/core`** — All domain logic, presentation-free. `src/index.ts` is the **only**
+  entry front-ends may import (`exports` exposes just `.`); it re-exports `service`, `types`,
+  `CliError`, `BACKUP_DIR`, and `credentialsLocation`. Widen the barrel deliberately rather than
+  reaching into internals.
+  - **`service.ts`** — The orchestration shared by both front-ends. Composes the gateways + store
+    and returns plain, display-safe data objects (no secrets, no printing).
+  - **`usage.ts`** — Gateway to the undocumented usage endpoints (fetch, header-probe fallback,
+    token refresh, per-account cache).
+  - **`credentials.ts` / `account.ts` / `store.ts`** — The three gateways. Each is the *only*
+    module that knows the shape of its respective file (live OAuth blob; cached account profile;
+    the named-token store).
+  - **`backend.ts`** — Where the live credential blob physically lives per platform.
+  - **`config.ts` / `json.ts` / `types.ts` / `errors.ts`** — Shared foundations (see conventions).
+- **`packages/cli`** — `bin.ts` is the published shim. `cli.ts` is the only layer that prints
+  errors and sets `process.exitCode`; it maps names + aliases via `ROUTES`, renders `HELP`, and
+  launches the menu. `commands.ts` holds the printers (all user-facing wording; no orchestration).
+  `ui/` is the interactive Ink dashboard for bare `claude-token` (TTY only), lazily imported so
+  non-interactive commands don't pay for React.
+- **`packages/gui`** — Electron dashboard. `main.js` is the only process with Node/core access and
+  exposes 8 `ipcMain.handle` channels (`tokens:list|swap|add|remove|rename`, `current:get`,
+  `usage:all|refresh`), each wrapping the service in an `{ ok, data | error }` envelope.
+  `preload.cjs` bridges a fixed method whitelist onto `window.claudeToken`. The renderer is plain
+  React and never sees Node or a raw token.
 
 ## Development Practices
 
 ### Commands
-Defined in the `ROUTES` table and `HELP` text in `src/cli.ts`; printed by `src/commands.ts`;
-orchestrated by `src/service.ts`.
+Defined in the `ROUTES` table and `HELP` text in `packages/cli/src/cli.ts`; printed by
+`commands.ts`; orchestrated by the core's `service.ts`.
 
 | Command | Aliases | Action |
 |---|---|---|
@@ -124,13 +148,14 @@ orchestrated by `src/service.ts`.
 | `rename <name\|idx> <new>` | — | Rename a saved token |
 | `remove <name\|index>` | `rm`, `delete` | Delete a saved token |
 
-To add a command: add the orchestration to `service.ts` (returning a data object), write a thin
-printer in `commands.ts`, then wire the name (and any aliases) into `ROUTES` in `cli.ts`. Keep
-all printing and exit-code handling in the CLI layer.
+To add a command: add the orchestration to `service.ts` (returning a data object) and export it
+from the core barrel, write a thin printer in `commands.ts`, then wire the name (and any aliases)
+into `ROUTES` in `cli.ts`. Keep all printing and exit-code handling in the CLI layer. Expose it to
+the GUI by adding an `ipcMain.handle` channel + a `preload.cjs` method.
 
 ### Data & Storage
 Three distinct on-disk stores, each behind a dedicated gateway. All paths live in
-`src/config.ts` (which honours `CLAUDE_CONFIG_DIR`) — **never hardcode a path.**
+`packages/core/src/config.ts` (which honours `CLAUDE_CONFIG_DIR`) — **never hardcode a path.**
 
 1. **Live OAuth token** (`claudeAiOauth`) — `~/.claude/.credentials.json` on Windows/Linux,
    or the macOS login Keychain item `"Claude Code-credentials"`. Reached only via
@@ -154,36 +179,44 @@ token back into the store before overwriting, so nothing rotated mid-session is 
 secrets are fed via stdin (`security -i`) so they never appear in the process list, and
 values are escaped through `securityQuote`. Older macOS setups store credentials in the file
 instead of the Keychain, so both read and write fall back to `fileBackend` when the Keychain
-item is absent.
+item is absent. Shelling out to `security` also means the Keychain ACL is bound to `security`
+itself, so the GUI gets the same behaviour as the CLI without a new per-app prompt.
 
 ### Conventions to follow
-- **Keep orchestration in `service.ts` and printing in `commands.ts`.** The service returns
+- **Import the core only through `@claude-token/core`.** No relative paths into another package,
+  no deep imports past the barrel. The core never imports a front-end.
+- **Keep orchestration in `service.ts` and printing in the front-end.** The service returns
   plain, secret-free data objects and never prints; the CLI printers render those via
-  `format.ts`. This is what lets the CLI and the GUI share one code path.
-- **Shared types live in `src/types.ts`.** The on-disk shapes (`OAuthBlob`, `AccountProfile`,
-  `StoreEntry`, …) and the display-safe `EntryRow` are defined once there.
-- **Route all JSON fs work through `src/json.ts`** (`readJson` / `writeJson` / `exists` /
-  `clone`). `writeJson` deliberately writes `mode: 0o600` because these files hold
-  credentials — don't reintroduce raw `fs`/`JSON` calls elsewhere.
-- **Throw `CliError`** (from `src/errors.ts`), not a generic `Error`, for expected
-  user-facing failures. Only `cli.ts` catches and prints them; an unexpected error rethrows
-  and surfaces a stack trace.
-- **Render tokens only through `src/format.ts`** (`subscriptionLabel`, `accountLabel`,
-  `savedStatus`, `describeEntry`, `entryRow`) so `list` output and one-line descriptions
-  never drift apart. The display fallbacks (`unknown`, `(no profile)`) live here; the service
-  passes raw values (or `null`). No inline formatting in `commands.ts`.
+  `format.ts`, and the GUI renders them in React. This is what lets both share one code path.
+- **Tokens never cross a boundary they don't need to.** The service returns display-safe rows
+  (`EntryRow`, `UsageEntryResult`, …) with no access/refresh tokens; the GUI's renderer must only
+  ever receive those. Don't add an IPC channel that returns a raw `OAuthBlob`.
+- **Shared types live in `packages/core/src/types.ts`.** The on-disk shapes (`OAuthBlob`,
+  `AccountProfile`, `StoreEntry`, …) and the display-safe `EntryRow` are defined once there.
+- **Route all JSON fs work through `json.ts`** (`readJson` / `writeJson` / `exists` / `clone`).
+  `writeJson` deliberately writes `mode: 0o600` because these files hold credentials — don't
+  reintroduce raw `fs`/`JSON` calls elsewhere.
+- **Throw `CliError`** (from `errors.ts`), not a generic `Error`, for expected user-facing
+  failures. Only `cli.ts` (and the GUI's IPC envelope) catches and reports them; an unexpected
+  error rethrows and surfaces a stack trace.
+- **Render tokens only through `format.ts`** (`subscriptionLabel`, `accountLabel`, `savedStatus`,
+  `describeEntry`, `entryRow`) so `list` output and one-line descriptions never drift apart. The
+  display fallbacks (`unknown`, `(no profile)`) live here; the service passes raw values (or
+  `null`). No inline formatting in `commands.ts`.
 - **Keep file-shape knowledge inside its gateway.** `credentials.ts` owns `claudeAiOauth`;
   `account.ts` owns `oauthAccount`/`userID`; `store.ts` owns the token-store shape. Both
   `applyOauth` and `applyAccountProfile` edit only their specific fields and leave the rest
   of each file untouched — that is what "switch only the login" means.
 
 ## Running & Verifying
-- Build first: `pnpm run build`, then run `node dist/cli/bin.js <command>` (or the linked
-  `claude-token` bin). `pnpm run typecheck` checks types without emitting.
+- Build first: `pnpm build`, then run `node packages/cli/dist/bin.js <command>` (or the linked
+  `claude-token` bin). `pnpm typecheck` checks types without emitting.
+- **GUI**: `pnpm gui` builds every package and launches Electron.
 - To exercise safely without touching the real Claude Code config, override `HOME` (and/or
   `CLAUDE_CONFIG_DIR`) to a scratch location and force the file backend with
   `CLAUDE_TOKEN_BACKEND=file`. Note the token store path derives from `HOME`, so overriding
   `HOME` is what fully sandboxes it (config.ts derives every path from `os.homedir()`).
 - Beyond the offline unit tests (`pnpm test`), verify switch/keychain behavior by driving the
   affected command and inspecting `~/.claude-token/tokens.json`, the backups directory, and the
-  credential store.
+  credential store. `node scripts/usage-probe.mjs` prints real per-token usage (plus the data
+  `source`) for diagnosing the usage gateway.

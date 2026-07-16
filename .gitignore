@@ -5,9 +5,9 @@
 # Node deps
 node_modules/
 
-# TypeScript build output (shipped via package.json "files", built on publish)
+# TypeScript build output (per package; shipped via each package's "files")
 dist/
 
-# Electron GUI (separate package): its deps and release artifacts
-gui/node_modules/
-gui/dist/
+# Electron GUI: renderer bundle + packaged release artifacts
+packages/gui/renderer-dist/
+packages/gui/release/
