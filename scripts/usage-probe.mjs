@@ -9,7 +9,7 @@
 // ROTATES and rewrites them in the store (skipped for the active login, which
 // uses Claude Code's live token).
 
-import { usageForAll } from '../dist/service.js';
+import { usageForAll } from '../dist/core/service.js';
 
 const refresh = process.argv.includes('--refresh');
 const results = await usageForAll({ refreshIfExpired: refresh });

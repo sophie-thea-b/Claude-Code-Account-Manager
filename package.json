@@ -4,7 +4,7 @@
   "description": "Switch between Claude Code subscription login tokens by name or index.",
   "type": "module",
   "bin": {
-    "claude-token": "dist/bin.js"
+    "claude-token": "dist/cli/bin.js"
   },
   "engines": {
     "node": ">=18"
@@ -20,6 +20,11 @@
   },
   "devDependencies": {
     "@types/node": "^26.1.1",
+    "@types/react": "^19.2.17",
     "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "ink": "^7.1.0",
+    "react": "^19.2.7"
   }
 }

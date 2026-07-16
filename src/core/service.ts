@@ -274,6 +274,7 @@ async function reportFor(
   index: number,
   activeIndex: number,
   refreshIfExpired: boolean,
+  force: boolean,
 ): Promise<UsageEntryResult> {
   const active = index === activeIndex;
   const base = {
@@ -312,7 +313,7 @@ async function reportFor(
 
   const cacheKey = cacheKeyFor(entry);
   try {
-    const report = await getUsage({ accessToken, cacheKey });
+    const report = await getUsage({ accessToken, cacheKey, force });
     return { ...base, report, unavailable: false, reason: null, refreshed };
   } catch (err) {
     const e = err as UsageError;
@@ -335,25 +336,34 @@ async function reportFor(
 // Usage for one saved token (by name or index).
 export async function usageForEntry(
   ref: string | undefined,
-  opts: { refreshIfExpired?: boolean } = {},
+  opts: { refreshIfExpired?: boolean; force?: boolean } = {},
 ): Promise<UsageEntryResult> {
   const store = loadStore();
   const target = resolveRef(store, ref);
   const activeIndex = indexOfCurrent(store, peekCurrent());
-  return reportFor(store, target.entry, target.index, activeIndex, opts.refreshIfExpired ?? true);
+  return reportFor(
+    store,
+    target.entry,
+    target.index,
+    activeIndex,
+    opts.refreshIfExpired ?? true,
+    opts.force ?? false,
+  );
 }
 
 // Usage for every saved token. Queries sequentially to stagger requests against
-// the throttled endpoint; individual failures degrade to `unavailable`.
+// the throttled endpoint; individual failures degrade to `unavailable`. `force`
+// bypasses the per-account cache (used by the menu's manual refresh).
 export async function usageForAll(
-  opts: { refreshIfExpired?: boolean } = {},
+  opts: { refreshIfExpired?: boolean; force?: boolean } = {},
 ): Promise<UsageEntryResult[]> {
   const store = loadStore();
   const activeIndex = indexOfCurrent(store, peekCurrent());
   const refreshIfExpired = opts.refreshIfExpired ?? true;
+  const force = opts.force ?? false;
   const results: UsageEntryResult[] = [];
   for (let i = 0; i < store.tokens.length; i++) {
-    results.push(await reportFor(store, store.tokens[i], i, activeIndex, refreshIfExpired));
+    results.push(await reportFor(store, store.tokens[i], i, activeIndex, refreshIfExpired, force));
   }
   return results;
 }

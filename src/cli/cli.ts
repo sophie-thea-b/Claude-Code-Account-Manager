@@ -2,11 +2,11 @@
 // that prints errors or sets the exit code.
 
 import * as commands from './commands.js';
-import { CliError } from './errors.js';
-import { BACKUP_DIR } from './config.js';
-import { credentialsLocation } from './backend.js';
+import { CliError } from '../core/errors.js';
+import { BACKUP_DIR } from '../core/config.js';
+import { credentialsLocation } from '../core/backend.js';
 
-type Handler = (positionals: string[]) => void;
+type Handler = (positionals: string[]) => void | Promise<void>;
 
 // Command name (and aliases) -> handler taking positional args.
 const ROUTES: Record<string, Handler> = {
@@ -18,6 +18,7 @@ const ROUTES: Record<string, Handler> = {
   change: (p) => commands.swap(p[0]),
   use: (p) => commands.swap(p[0]),
   switch: (p) => commands.swap(p[0]),
+  usage: () => commands.usage(),
   current: () => commands.current(),
   rename: (p) => commands.renameToken(p[0], p[1]),
   remove: (p) => commands.remove(p[0]),
@@ -28,6 +29,9 @@ const ROUTES: Record<string, Handler> = {
 const HELP = (): string => `claude-token - switch between Claude Code subscription login tokens
 
 usage:
+  claude-token                        interactive menu (↑/↓, enter to switch)
+  claude-token <name|index>           switch straight to a saved login
+  claude-token usage                  show 5h + weekly limits for every token
   claude-token add <name>             save/update the current login under a name
   claude-token list                   list saved tokens (* = currently active)
   claude-token swap <name|index>      switch the active login
@@ -45,24 +49,40 @@ notes:
   A backup of the credentials is kept in ${BACKUP_DIR} on each switch.
   Restart Claude Code after switching.`;
 
-export function run(argv: string[]): void {
+// Bare `claude-token`: interactive menu in a real terminal, else a plain listing
+// (so piping/CI never tries to open a TUI it can't drive).
+async function runDefault(): Promise<void> {
+  if (process.stdin.isTTY && process.stdout.isTTY) {
+    const { runMenu } = await import('./ui/index.js');
+    const name = await runMenu();
+    if (name) commands.swap(name);
+  } else {
+    commands.list();
+    console.log('\n(run in a terminal for the interactive menu, or "claude-token usage" for limits)');
+  }
+}
+
+export async function run(argv: string[]): Promise<void> {
   const [cmd, ...rest] = argv;
   const positionals = rest.filter((a) => !a.startsWith('-'));
 
-  if (cmd === undefined || cmd === 'help' || cmd === '--help' || cmd === '-h') {
-    console.log(HELP());
-    return;
-  }
-
-  const handler = ROUTES[cmd];
-  if (!handler) {
-    console.error(`error: unknown command '${cmd}' (run "claude-token help")`);
-    process.exitCode = 1;
-    return;
-  }
-
   try {
-    handler(positionals);
+    if (cmd === undefined) {
+      await runDefault();
+      return;
+    }
+    if (cmd === 'help' || cmd === '--help' || cmd === '-h') {
+      console.log(HELP());
+      return;
+    }
+    const handler = ROUTES[cmd];
+    if (handler) {
+      await handler(positionals);
+      return;
+    }
+    // Unknown command: treat the first token as a swap target (name or index),
+    // so `claude-token work` and `claude-token 2` switch directly.
+    commands.swap(cmd);
   } catch (err) {
     if (err instanceof CliError) {
       console.error('error: ' + err.message);

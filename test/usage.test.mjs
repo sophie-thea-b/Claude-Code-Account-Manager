@@ -12,7 +12,7 @@ import {
   getUsage,
   UsageError,
   _resetUsageCaches,
-} from '../dist/usage.js';
+} from '../dist/core/usage.js';
 
 test('fetchUsage normalizes the usage-endpoint body', async () => {
   _resetUsageCaches();

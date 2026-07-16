@@ -2,8 +2,8 @@
 // the presentation helpers in format.ts. All console output and user-facing
 // wording lives here; orchestration lives in service.ts.
 
-import * as service from './service.js';
-import { subscriptionLabel, accountLabel, describeEntry, entryRow } from './format.js';
+import * as service from '../core/service.js';
+import { subscriptionLabel, accountLabel, describeEntry, entryRow, usageLine } from './format.js';
 
 export function add(name: string | undefined): void {
   const r = service.addCurrent(name);
@@ -67,4 +67,24 @@ export function remove(ref: string | undefined): void {
 export function renameToken(ref: string | undefined, newName: string | undefined): void {
   const r = service.renameEntry(ref, newName);
   console.log(`renamed '${r.previous}' to '${r.newName}'`);
+}
+
+// Non-interactive usage overview: 5h + weekly limits for every saved token.
+export async function usage(): Promise<void> {
+  const results = await service.usageForAll({ refreshIfExpired: true });
+  if (results.length === 0) {
+    console.log('no saved tokens. Add the current login with: claude-token add <name>');
+    return;
+  }
+  const now = Date.now();
+  for (const r of results) {
+    const marker = r.active ? '*' : ' ';
+    console.log(`${marker} ${r.name}  (${subscriptionLabel(r.subscription)}, ${accountLabel(r.email)})`);
+    if (r.unavailable) {
+      console.log(`    usage unavailable: ${r.reason}`);
+    } else if (r.report) {
+      console.log(`    5h:     ${usageLine(r.report.fiveHour, now)}`);
+      console.log(`    weekly: ${usageLine(r.report.sevenDay, now)}`);
+    }
+  }
 }

@@ -3,7 +3,7 @@
 // Inputs are the display-safe rows produced by service.ts (subscription/email may
 // be null; the display fallbacks live here).
 
-import type { EntryRow } from './types.js';
+import type { EntryRow, UsageWindow } from '../core/types.js';
 
 const SUB_WIDTH = 5;
 
@@ -42,4 +42,44 @@ export function entryRow(row: EntryRow, opts: { nameWidth: number; emailWidth: n
   const sub = subscriptionLabel(row.subscription).padEnd(SUB_WIDTH);
   const email = accountLabel(row.email).padEnd(opts.emailWidth);
   return `${marker} ${String(row.index).padStart(2)}  ${row.name.padEnd(opts.nameWidth)}  ${sub}  ${email}  ${savedStatus(row.savedAt)}`;
+}
+
+// A text progress bar, e.g. "█████░░░░░".
+export function bar(pct: number, width = 10): string {
+  const clamped = Math.max(0, Math.min(100, pct));
+  const filled = Math.round((clamped / 100) * width);
+  return '█'.repeat(filled) + '░'.repeat(width - filled);
+}
+
+// Time until an ISO reset timestamp, relative to nowMs: "2h 14m", "3d 4h",
+// "45m", "<1m", or "now" once it has passed. "?" if unparseable.
+export function countdown(resetsAt: string, nowMs: number): string {
+  const target = Date.parse(resetsAt);
+  if (Number.isNaN(target)) return '?';
+  let secs = Math.floor((target - nowMs) / 1000);
+  if (secs <= 0) return 'now';
+  const days = Math.floor(secs / 86400);
+  secs -= days * 86400;
+  const hours = Math.floor(secs / 3600);
+  secs -= hours * 3600;
+  const mins = Math.floor(secs / 60);
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${mins}m`;
+  if (mins > 0) return `${mins}m`;
+  return '<1m';
+}
+
+// Case-insensitive substring match for the menu's type-to-filter.
+export function matchesQuery(name: string, query: string): boolean {
+  return name.toLowerCase().includes(query.trim().toLowerCase());
+}
+
+// One usage window for non-interactive output. An active window shows
+// "██████░░░░ 62%  resets in 2h 14m". A null window is a working account whose
+// rolling window has not started yet (it begins on the first message after a
+// reset), shown as 0% + "not started" — distinct from an unavailable token.
+export function usageLine(window: UsageWindow | null, nowMs: number): string {
+  if (!window) return `${bar(0)} ${'0'.padStart(3)}%  not started`;
+  const pct = Math.round(window.utilization);
+  return `${bar(pct)} ${String(pct).padStart(3)}%  resets in ${countdown(window.resetsAt, nowMs)}`;
 }
