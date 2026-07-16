@@ -1,0 +1,19 @@
+appId: com.sophie.claude-token
+productName: claude-token
+directories:
+  output: release
+
+# Whitelist: the shell, the built renderer, and the manifest. Production
+# dependencies (@claude-token/core) are collected automatically.
+files:
+  - main.js
+  - preload.cjs
+  - package.json
+  - renderer-dist/**/*
+  # The linked workspace core is copied whole, so drop its sources.
+  - "!node_modules/@claude-token/core/src"
+  - "!node_modules/@claude-token/core/tsconfig.json"
+
+mac:
+  category: public.app-category.developer-tools
+  target: dmg
