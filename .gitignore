@@ -7,3 +7,7 @@ node_modules/
 
 # TypeScript build output (shipped via package.json "files", built on publish)
 dist/
+
+# Electron GUI (separate package): its deps and release artifacts
+gui/node_modules/
+gui/dist/
