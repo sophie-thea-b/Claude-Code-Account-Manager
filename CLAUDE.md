@@ -7,7 +7,8 @@ by name or index, with a CLI and an Electron dashboard. Swapping an account rewr
 the subscription login token and the cached account profile (email/org shown by `/status`),
 leaving all other Claude Code config — MCP auth, settings, history, projects — untouched.
 Each switch keeps a credentials backup. Restart Claude Code after switching for the change
-to take effect.
+to take effect. New accounts are added via a built-in browser sign-in (`new`) that saves
+straight into the token store without touching the live login.
 
 ## Technology Stack
 
@@ -53,6 +54,7 @@ Claude-Token-Switcher/
     │   │   ├── index.ts       # the package's PUBLIC API barrel (front-ends import this)
     │   │   ├── service.ts     # orchestration; returns data, never prints
     │   │   ├── usage.ts       # gateway to the (undocumented) usage endpoints: fetch + refresh + cache
+│   │   ├── oauth.ts       # gateway to the browser sign-in flow: PKCE URL, code exchange, profile
     │   │   ├── credentials.ts # gateway to the live OAuth blob (claudeAiOauth) + backups
     │   │   ├── account.ts     # gateway to the cached account profile in .claude.json
     │   │   ├── backend.ts     # platform credential storage: file vs macOS Keychain
@@ -108,12 +110,15 @@ packages/gui  (presentation)     │               ├─► account.ts
 ### Package descriptions
 - **`packages/core`** — All domain logic, presentation-free. `src/index.ts` is the **only**
   entry front-ends may import (`exports` exposes just `.`); it re-exports `service`, `types`,
-  `CliError`, `BACKUP_DIR`, and `credentialsLocation`. Widen the barrel deliberately rather than
-  reaching into internals.
+  the `LoginSession` type, `CliError`, `BACKUP_DIR`, and `credentialsLocation`. Widen the barrel
+  deliberately rather than reaching into internals.
   - **`service.ts`** — The orchestration shared by both front-ends. Composes the gateways + store
     and returns plain, display-safe data objects (no secrets, no printing).
   - **`usage.ts`** — Gateway to the undocumented usage endpoints (fetch, header-probe fallback,
     token refresh, per-account cache).
+  - **`oauth.ts`** — Gateway to the browser sign-in flow (PKCE authorize URL, code#state
+    exchange, best-effort profile fetch). Lets `new` save an account straight into the store
+    without ever touching the live login; the PKCE session lives only in the caller's memory.
   - **`credentials.ts` / `account.ts` / `store.ts`** — The three gateways. Each is the *only*
     module that knows the shape of its respective file (live OAuth blob; cached account profile;
     the named-token store).
@@ -125,8 +130,10 @@ packages/gui  (presentation)     │               ├─► account.ts
   `ui/` is the interactive Ink dashboard for bare `claude-token` (TTY only), lazily imported so
   non-interactive commands don't pay for React.
 - **`packages/gui`** — Electron dashboard. `main.js` is the only process with Node/core access and
-  exposes 8 `ipcMain.handle` channels (`tokens:list|swap|add|remove|rename`, `current:get`,
-  `usage:all|refresh`), each wrapping the service in an `{ ok, data | error }` envelope.
+  exposes 10 `ipcMain.handle` channels (`tokens:list|swap|add|remove|rename`, `current:get`,
+  `usage:all|refresh`, `login:begin|complete`), each wrapping the service in an
+  `{ ok, data | error }` envelope. The browser sign-in's PKCE session is held in the main
+  process only; the renderer sees just the pasted approval code and display-safe results.
   `preload.cjs` bridges a fixed method whitelist onto `window.claudeToken`. The renderer is plain
   React and never sees Node or a raw token.
 
@@ -142,6 +149,7 @@ Defined in the `ROUTES` table and `HELP` text in `packages/cli/src/cli.ts`; prin
 | `<name\|index>` | — | Bare name/index switches directly (shorthand for `swap`) |
 | `usage` | — | Non-interactive: print 5h + weekly limits + resets for every token |
 | `add <name>` | `save` | Snapshot the current live login (token + profile) and save/update it under a name |
+| `new <name>` | `login` | Browser sign-in to another account; saves it without touching the current login |
 | `list` | `ls` | List saved tokens in aligned columns; `*` marks the active one |
 | `swap <name\|index>` | `change`, `use`, `switch` | Switch the active login |
 | `current` | — | Show the active login |
@@ -165,8 +173,10 @@ Three distinct on-disk stores, each behind a dedicated gateway. All paths live i
    it together with the token.
 3. **The tool's own named-token store** — `~/.claude-token/tokens.json`; backups in
    `~/.claude-token/backups/` (kept to `MAX_BACKUPS = 20`, oldest pruned). Reached only via
-   `store.ts`. An entry is `{ name, oauth, account, savedAt }` where `account` is
-   `{ oauthAccount, userID }` or `null`.
+   `store.ts`. An entry is `{ name, oauth, account, savedAt, lastUsedAt? }` where `account` is
+   `{ oauthAccount, userID }` or `null` and `lastUsedAt` is the last moment the entry was the
+   active login as observed by this tool (absent for accounts added via `new` and never
+   switched to).
 
 **Identity matching (key invariant):** Claude Code rotates both access and refresh tokens
 during use, so `store.ts indexOfCurrent` matches a live login to a stored entry by the
@@ -211,7 +221,9 @@ itself, so the GUI gets the same behaviour as the CLI without a new per-app prom
 ## Running & Verifying
 - Build first: `pnpm build`, then run `node packages/cli/dist/bin.js <command>` (or the linked
   `claude-token` bin). `pnpm typecheck` checks types without emitting.
-- **GUI**: `pnpm gui` builds every package and launches Electron.
+- **GUI**: `pnpm gui` builds every package and launches Electron. `pnpm gui:dev` launches it
+  against the Vite dev server instead (renderer edits hot-reload; main/preload edits need a
+  relaunch, core edits a core rebuild).
 - To exercise safely without touching the real Claude Code config, override `HOME` (and/or
   `CLAUDE_CONFIG_DIR`) to a scratch location and force the file backend with
   `CLAUDE_TOKEN_BACKEND=file`. Note the token store path derives from `HOME`, so overriding

@@ -21,4 +21,6 @@ contextBridge.exposeInMainWorld('claudeToken', {
   add: (name) => invoke('tokens:add', name),
   remove: (ref) => invoke('tokens:remove', ref),
   rename: (ref, newName) => invoke('tokens:rename', ref, newName),
+  loginBegin: () => invoke('login:begin'),
+  loginComplete: (name, code) => invoke('login:complete', name, code),
 });

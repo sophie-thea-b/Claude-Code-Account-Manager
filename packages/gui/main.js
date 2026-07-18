@@ -2,7 +2,7 @@
 // ipcMain.handle channel calls @claude-token/core and returns a display-safe
 // envelope; tokens never leave this process.
 
-import { app, BrowserWindow, ipcMain } from 'electron';
+import { app, BrowserWindow, ipcMain, shell } from 'electron';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import * as service from '@claude-token/core';
@@ -36,6 +36,25 @@ function registerIpc() {
   ipcMain.handle('tokens:rename', (_e, ref, newName) =>
     handle(() => service.renameEntry(ref, newName)),
   );
+
+  // Browser sign-in. The PKCE session stays in this process; the renderer only
+  // ever sees the pasted approval code and the display-safe result.
+  let pendingLogin = null;
+  ipcMain.handle('login:begin', () =>
+    handle(() => {
+      pendingLogin = service.startLogin();
+      shell.openExternal(pendingLogin.url);
+      return {};
+    }),
+  );
+  ipcMain.handle('login:complete', (_e, name, code) =>
+    handle(async () => {
+      if (!pendingLogin) throw new CliError('no sign-in in progress; open the sign-in page first');
+      const result = await service.completeLogin(name, code, pendingLogin);
+      pendingLogin = null;
+      return result;
+    }),
+  );
 }
 
 function createWindow() {
@@ -49,7 +68,10 @@ function createWindow() {
       sandbox: true,
     },
   });
-  win.loadFile(path.join(dir, 'renderer-dist', 'index.html'));
+  // dev.mjs sets VITE_DEV_SERVER_URL so the renderer is served with hot reload.
+  const devUrl = process.env.VITE_DEV_SERVER_URL;
+  if (devUrl && !app.isPackaged) win.loadURL(devUrl);
+  else win.loadFile(path.join(dir, 'renderer-dist', 'index.html'));
   if (!app.isPackaged) win.webContents.openDevTools({ mode: 'detach' });
 }
 

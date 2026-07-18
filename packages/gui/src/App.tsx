@@ -7,6 +7,7 @@ import type { CurrentResult, EntryRow, UsageEntryResult } from './lib/types';
 import { api } from './lib/api';
 import { Header } from './components/Header';
 import { TokenCard } from './components/TokenCard';
+import { AddAccountModal } from './components/AddAccountModal';
 
 const TICK_MS = 30_000;
 
@@ -18,6 +19,7 @@ export function App() {
   const [now, setNow] = useState(() => Date.now());
   const [refreshing, setRefreshing] = useState(false);
   const [switching, setSwitching] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
@@ -95,6 +97,65 @@ export function App() {
     [loadBase, loadUsage],
   );
 
+  const onRemove = useCallback(
+    async (name: string) => {
+      setNotice('');
+      setError('');
+      try {
+        await api.remove(name);
+        setUsage((m) => {
+          const next = new Map(m);
+          next.delete(name);
+          return next;
+        });
+        setNotice(`Deleted '${name}'. The account itself stays signed in.`);
+        await loadBase();
+      } catch (e) {
+        setError((e as Error).message);
+      }
+    },
+    [loadBase],
+  );
+
+  const onRename = useCallback(
+    async (name: string, newName: string) => {
+      setNotice('');
+      setError('');
+      try {
+        const r = await api.rename(name, newName);
+        // Re-key the usage cache so bars survive the rename without a refetch.
+        setUsage((m) => {
+          const next = new Map(m);
+          const u = next.get(name);
+          if (u) {
+            next.delete(name);
+            next.set(r.newName, { ...u, name: r.newName });
+          }
+          return next;
+        });
+        await loadBase();
+      } catch (e) {
+        setError((e as Error).message);
+      }
+    },
+    [loadBase],
+  );
+
+  const onAdded = useCallback(
+    async (message: string) => {
+      setAdding(false);
+      setNotice(message);
+      setError('');
+      try {
+        await loadBase();
+        await loadUsage(false);
+      } catch (e) {
+        setError((e as Error).message);
+      }
+    },
+    [loadBase, loadUsage],
+  );
+
   return (
     <div className="app">
       <Header
@@ -103,12 +164,19 @@ export function App() {
         now={now}
         refreshing={refreshing}
         onRefresh={onRefresh}
+        onAdd={() => {
+          setNotice('');
+          setError('');
+          setAdding(true);
+        }}
       />
+      {adding ? <AddAccountModal onClose={() => setAdding(false)} onAdded={onAdded} /> : null}
       {error ? <div className="banner error">{error}</div> : null}
       {notice ? <div className="banner notice">{notice}</div> : null}
       {entries.length === 0 ? (
         <div className="empty muted">
-          No saved tokens. Add the current login with <code>claude-token add &lt;name&gt;</code>.
+          No saved tokens. Use <strong>Add account</strong>, or save the current login with{' '}
+          <code>claude-token add &lt;name&gt;</code>.
         </div>
       ) : (
         <div className="cards">
@@ -120,6 +188,8 @@ export function App() {
               now={now}
               switching={switching === entry.name}
               onSwitch={onSwitch}
+              onRename={onRename}
+              onRemove={onRemove}
             />
           ))}
         </div>

@@ -12,4 +12,5 @@ export type {
   AddResult,
   RemoveResult,
   RenameResult,
+  LoginResult,
 } from '@claude-token/core';

@@ -24,6 +24,18 @@ export function countdown(resetsAt: string, nowMs: number): string {
   return '<1m';
 }
 
+// When the entry was last the active login. "never used" is accurate for
+// accounts added via the browser sign-in and not yet switched to.
+export function lastUsedLabel(lastUsedAt: number | null, nowMs: number): string {
+  if (!lastUsedAt) return 'never used';
+  const abs = Math.max(0, nowMs - lastUsedAt);
+  const mins = Math.round(abs / 60000);
+  if (mins < 1) return 'used just now';
+  if (mins < 60) return `used ${mins}m ago`;
+  if (abs < 48 * 3600000) return `used ${Math.round(abs / 3600000)}h ago`;
+  return `used ${Math.round(abs / 86400000)}d ago`;
+}
+
 // Relative age of the last usage fetch: "just now", "45s ago", "2m ago", "1h ago".
 export function updatedAgo(fetchedAt: number, nowMs: number): string {
   const secs = Math.max(0, Math.floor((nowMs - fetchedAt) / 1000));

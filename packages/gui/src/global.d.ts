@@ -9,6 +9,7 @@ import type {
   AddResult,
   RemoveResult,
   RenameResult,
+  LoginResult,
 } from './lib/types';
 
 export interface ClaudeTokenApi {
@@ -20,6 +21,8 @@ export interface ClaudeTokenApi {
   add(name: string): Promise<AddResult>;
   remove(ref: string): Promise<RemoveResult>;
   rename(ref: string, newName: string): Promise<RenameResult>;
+  loginBegin(): Promise<Record<string, never>>;
+  loginComplete(name: string, code: string): Promise<LoginResult>;
 }
 
 declare global {

@@ -21,12 +21,14 @@ export function Header({
   now,
   refreshing,
   onRefresh,
+  onAdd,
 }: {
   current: CurrentResult | null;
   lastFetchedAt: number | null;
   now: number;
   refreshing: boolean;
   onRefresh: () => void;
+  onAdd: () => void;
 }) {
   return (
     <header className="header">
@@ -36,6 +38,7 @@ export function Header({
           {lastFetchedAt ? (
             <span className="muted updated">updated {updatedAgo(lastFetchedAt, now)}</span>
           ) : null}
+          <button onClick={onAdd}>Add account</button>
           <button className="refresh" onClick={onRefresh} disabled={refreshing}>
             {refreshing ? 'Refreshing…' : 'Refresh'}
           </button>
