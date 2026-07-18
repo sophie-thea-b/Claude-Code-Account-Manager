@@ -8,12 +8,12 @@
   "main": "main.js",
   "scripts": {
     "build": "vite build",
-    "dev": "vite build --watch",
+    "dev": "node dev.mjs",
     "typecheck": "tsc --noEmit",
     "start": "electron .",
     "app": "electron-builder --dir && pnpm run sign",
     "installer": "electron-builder && pnpm run sign",
-    "sign": "codesign --force --deep --sign - release/mac*/claude-token.app"
+    "sign": "node -e \"if (process.platform === 'darwin') require('node:child_process').execSync('codesign --force --deep --sign - release/mac*/claude-token.app', { stdio: 'inherit' })\""
   },
   "dependencies": {
     "@claude-token/core": "workspace:*"
