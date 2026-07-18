@@ -2,8 +2,18 @@
 // the presentation helpers in format.ts. All console output and user-facing
 // wording lives here; orchestration lives in service.ts.
 
+import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline/promises';
 import * as service from '@claude-token/core';
-import { subscriptionLabel, accountLabel, describeEntry, entryRow, usageLine } from './format.js';
+import { CliError } from '@claude-token/core';
+import {
+  subscriptionLabel,
+  accountLabel,
+  describeEntry,
+  entryRow,
+  usageLine,
+  savedStatus,
+} from './format.js';
 
 export function add(name: string | undefined): void {
   const r = service.addCurrent(name);
@@ -20,8 +30,9 @@ export function list(): void {
   }
   const nameWidth = Math.max(...entries.map((e) => e.name.length), 4);
   const emailWidth = Math.max(...entries.map((e) => accountLabel(e.email).length), 5);
+  const savedWidth = Math.max(...entries.map((e) => savedStatus(e.savedAt).length));
   for (const row of entries) {
-    console.log(entryRow(row, { nameWidth, emailWidth }));
+    console.log(entryRow(row, { nameWidth, emailWidth, savedWidth }));
   }
   if (activeIndex === -1) {
     console.log('\nnote: the current login is not saved. Save it with: claude-token add <name>');
@@ -57,6 +68,49 @@ export function current(): void {
     return;
   }
   console.log(describeEntry(r.entry as NonNullable<typeof r.entry>));
+}
+
+// Best-effort default-browser launch; the printed URL is the fallback.
+function openBrowser(url: string): void {
+  try {
+    const [cmd, args] =
+      process.platform === 'darwin'
+        ? ['open', [url]]
+        : process.platform === 'win32'
+          ? ['rundll32', ['url.dll,FileProtocolHandler', url]]
+          : ['xdg-open', [url]];
+    spawn(cmd, args as string[], { detached: true, stdio: 'ignore' }).unref();
+  } catch {
+    // Ignore; the user can open the printed URL manually.
+  }
+}
+
+async function promptLine(question: string): Promise<string> {
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    return await rl.question(question);
+  } finally {
+    rl.close();
+  }
+}
+
+// Browser sign-in to another account, saved under a name. Never touches the
+// current live login, so nothing needs syncing or restarting.
+export async function newLogin(name: string | undefined): Promise<void> {
+  if (!name) throw new CliError('usage: claude-token new <name>');
+  const session = service.startLogin();
+  console.log('opening the sign-in page in your browser...');
+  console.log(`if nothing opens, use this URL:\n  ${session.url}\n`);
+  openBrowser(session.url);
+  const pasted = await promptLine('after approving, paste the code shown here: ');
+  const r = await service.completeLogin(name, pasted, session);
+  if (r.alreadySavedAs) {
+    console.log(`this account is already saved as '${r.name}'; updated it with fresh tokens`);
+    return;
+  }
+  const who = r.email ? `, ${r.email}` : '';
+  console.log(`${r.created ? 'saved' : 'updated'} '${r.name}' (${subscriptionLabel(r.subscription)}${who})`);
+  console.log(`switch to it with: claude-token ${r.name}`);
 }
 
 export function remove(ref: string | undefined): void {

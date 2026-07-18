@@ -17,31 +17,44 @@ export function accountLabel(email: string | null): string {
   return email || '(no profile)';
 }
 
-// Relative age of a stored token, e.g. "saved 2h ago". The long-lived refresh
-// token keeps a saved token usable, so age (not access-token expiry) is what
-// matters; this is the canonical right-hand status for any saved token.
-export function savedStatus(savedAt: number | null): string {
-  if (!savedAt) return 'saved time unknown';
-  const abs = Date.now() - savedAt;
+// Relative age, e.g. "2h ago" / "just now".
+function ago(ts: number): string {
+  const abs = Date.now() - ts;
   const mins = Math.round(abs / 60000);
-  if (mins < 1) return 'saved just now';
-  if (mins < 60) return `saved ${mins}m ago`;
-  if (abs < 48 * 3600000) return `saved ${Math.round(abs / 3600000)}h ago`;
-  return `saved ${Math.round(abs / 86400000)}d ago`;
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins}m ago`;
+  if (abs < 48 * 3600000) return `${Math.round(abs / 3600000)}h ago`;
+  return `${Math.round(abs / 86400000)}d ago`;
 }
 
-// One-line description of a saved token row: "name  sub  email  saved Xago".
+// Age of a stored token, e.g. "saved 2h ago". The long-lived refresh token
+// keeps a saved token usable, so age (not access-token expiry) is what matters.
+export function savedStatus(savedAt: number | null): string {
+  return savedAt ? `saved ${ago(savedAt)}` : 'saved time unknown';
+}
+
+// When the entry was last the active login. "never used" is accurate for
+// accounts added via the browser sign-in and not yet switched to.
+export function lastUsedStatus(lastUsedAt: number | null): string {
+  return lastUsedAt ? `used ${ago(lastUsedAt)}` : 'never used';
+}
+
+// One-line description of a saved token row: "name  sub  email  saved  used".
 export function describeEntry(row: EntryRow): string {
-  return `${row.name}  ${subscriptionLabel(row.subscription)}  ${accountLabel(row.email)}  ${savedStatus(row.savedAt)}`;
+  return `${row.name}  ${subscriptionLabel(row.subscription)}  ${accountLabel(row.email)}  ${savedStatus(row.savedAt)}  ${lastUsedStatus(row.lastUsedAt)}`;
 }
 
 // One aligned row of `list`. Reuses the shared labels so it can never drift from
 // describeEntry.
-export function entryRow(row: EntryRow, opts: { nameWidth: number; emailWidth: number }): string {
+export function entryRow(
+  row: EntryRow,
+  opts: { nameWidth: number; emailWidth: number; savedWidth: number },
+): string {
   const marker = row.active ? '*' : ' ';
   const sub = subscriptionLabel(row.subscription).padEnd(SUB_WIDTH);
   const email = accountLabel(row.email).padEnd(opts.emailWidth);
-  return `${marker} ${String(row.index).padStart(2)}  ${row.name.padEnd(opts.nameWidth)}  ${sub}  ${email}  ${savedStatus(row.savedAt)}`;
+  const saved = savedStatus(row.savedAt).padEnd(opts.savedWidth);
+  return `${marker} ${String(row.index).padStart(2)}  ${row.name.padEnd(opts.nameWidth)}  ${sub}  ${email}  ${saved}  ${lastUsedStatus(row.lastUsedAt)}`;
 }
 
 // A text progress bar, e.g. "█████░░░░░".

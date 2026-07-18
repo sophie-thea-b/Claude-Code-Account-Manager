@@ -10,6 +10,8 @@ type Handler = (positionals: string[]) => void | Promise<void>;
 const ROUTES: Record<string, Handler> = {
   add: (p) => commands.add(p[0]),
   save: (p) => commands.add(p[0]),
+  new: (p) => commands.newLogin(p[0]),
+  login: (p) => commands.newLogin(p[0]),
   list: () => commands.list(),
   ls: () => commands.list(),
   swap: (p) => commands.swap(p[0]),
@@ -31,13 +33,14 @@ usage:
   claude-token <name|index>           switch straight to a saved login
   claude-token usage                  show 5h + weekly limits for every token
   claude-token add <name>             save/update the current login under a name
+  claude-token new <name>             sign in to another account in the browser and save it
   claude-token list                   list saved tokens (* = currently active)
   claude-token swap <name|index>      switch the active login
   claude-token current                show the active login
   claude-token rename <name|idx> <new>  rename a saved token
   claude-token remove <name|index>    delete a saved token
 
-aliases: ls=list, change/use/switch=swap, rm/delete=remove
+aliases: ls=list, change/use/switch=swap, rm/delete=remove, login=new
 
 notes:
   Swaps the subscription login (token) and the cached account profile (email/org)

@@ -31,6 +31,13 @@ export const OAUTH_USAGE_URL = 'https://api.anthropic.com/api/oauth/usage';
 export const MESSAGES_URL = 'https://api.anthropic.com/v1/messages';
 export const OAUTH_TOKEN_URL = 'https://platform.claude.com/v1/oauth/token';
 export const OAUTH_CLIENT_ID = '9d1c250a-e61b-44d9-88ed-5944d1962f5e';
+
+// Browser login flow (the same flow Claude Code's /login runs). code=true on the
+// authorize URL selects the paste-a-code variant instead of a localhost callback.
+export const OAUTH_AUTHORIZE_URL = 'https://claude.ai/oauth/authorize';
+export const OAUTH_REDIRECT_URI = 'https://platform.claude.com/oauth/code/callback';
+export const OAUTH_SCOPES = 'user:profile user:inference user:sessions:claude_code user:mcp_servers';
+export const OAUTH_PROFILE_URL = 'https://api.anthropic.com/api/oauth/profile';
 export const OAUTH_BETA_HEADER = 'oauth-2025-04-20';
 export const ANTHROPIC_VERSION = '2023-06-01';
 

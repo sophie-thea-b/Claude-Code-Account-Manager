@@ -4,7 +4,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { bar, countdown, matchesQuery, usageLine } from '../dist/format.js';
+import {
+  bar,
+  countdown,
+  matchesQuery,
+  usageLine,
+  savedStatus,
+  lastUsedStatus,
+} from '../dist/format.js';
 
 test('bar renders proportional fill', () => {
   assert.equal(bar(0, 10), '░░░░░░░░░░');
@@ -35,6 +42,16 @@ test('matchesQuery is case-insensitive substring', () => {
   assert.equal(matchesQuery('WorkAccount', 'personal'), false);
   assert.equal(matchesQuery('anything', ''), true);
   assert.equal(matchesQuery('anything', '  '), true);
+});
+
+test('savedStatus and lastUsedStatus render relative ages with fallbacks', () => {
+  const now = Date.now();
+  assert.equal(savedStatus(null), 'saved time unknown');
+  assert.equal(savedStatus(now), 'saved just now');
+  assert.match(savedStatus(now - 5 * 60000), /^saved 5m ago$/);
+  assert.equal(lastUsedStatus(null), 'never used');
+  assert.match(lastUsedStatus(now - 3 * 3600000), /^used 3h ago$/);
+  assert.match(lastUsedStatus(now - 3 * 86400000), /^used 3d ago$/);
 });
 
 test('usageLine renders a window or not-started', () => {

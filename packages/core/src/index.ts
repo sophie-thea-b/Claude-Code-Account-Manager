@@ -3,6 +3,7 @@
 
 export * from './service.js';
 export * from './types.js';
+export type { LoginSession } from './oauth.js';
 export { CliError } from './errors.js';
 export { BACKUP_DIR } from './config.js';
 export { credentialsLocation } from './backend.js';

@@ -14,12 +14,14 @@ import {
   indexOfCurrent,
   resolveRef,
   upsert,
+  touchLastUsed,
   syncEntry,
   removeAt,
   rename,
   updateEntryOauth,
 } from './store.js';
 import { getUsage, refreshAccessToken, UsageError } from './usage.js';
+import { beginLogin, exchangeCode, fetchProfile, type LoginSession } from './oauth.js';
 import { BACKUP_DIR } from './config.js';
 import { CliError } from './errors.js';
 import type {
@@ -96,6 +98,7 @@ function toRow(entry: StoreEntry, index: number, active: boolean): EntryRow {
     subscription: entry.oauth?.subscriptionType ?? null,
     email: entry.account?.oauthAccount?.emailAddress ?? null,
     savedAt: entry.savedAt ?? null,
+    lastUsedAt: entry.lastUsedAt ?? null,
   };
 }
 
@@ -137,7 +140,10 @@ export function addCurrent(name: string | undefined): AddResult {
   if (!name) throw new CliError('usage: claude-token add <name>');
   const snapshot = captureCurrent();
   const store = loadStore();
-  const { created } = upsert(store, name, snapshot, Date.now());
+  const now = Date.now();
+  const { index, created } = upsert(store, name, snapshot, now);
+  // The snapshot is the live login, so the entry is in use right now.
+  touchLastUsed(store, index, now);
   saveStore(store);
   return {
     created,
@@ -161,10 +167,13 @@ export function swapTo(ref: string | undefined): SwapResult {
     hadProfile: !!target.entry.account,
   };
 
+  const now = Date.now();
+
   if (outgoing === target.index) {
     // Same account: still sync the stored entry so tokens Claude Code rotated
     // while this account was active are not left stale.
-    syncEntry(store, outgoing, live, Date.now());
+    syncEntry(store, outgoing, live, now);
+    touchLastUsed(store, outgoing, now);
     saveStore(store);
     return { ...info, alreadyActive: true, outgoingUnsaved: false, backupDir: null };
   }
@@ -175,7 +184,8 @@ export function swapTo(ref: string | undefined): SwapResult {
   // overwriting, so anything Claude Code rotated while it was active is kept.
   let outgoingUnsaved = false;
   if (outgoing !== -1) {
-    syncEntry(store, outgoing, live, Date.now());
+    syncEntry(store, outgoing, live, now);
+    touchLastUsed(store, outgoing, now);
   } else if (live.oauth) {
     outgoingUnsaved = true;
   }
@@ -184,9 +194,59 @@ export function swapTo(ref: string | undefined): SwapResult {
   if (target.entry.account) {
     applyAccountProfile(target.entry.account);
   }
+  touchLastUsed(store, target.index, now);
   saveStore(store);
 
   return { ...info, alreadyActive: false, outgoingUnsaved, backupDir: BACKUP_DIR };
+}
+
+export interface LoginResult {
+  created: boolean;
+  name: string;
+  // Set when the account was already saved under a different name; `name` then
+  // reports that existing entry, which was updated instead of duplicated.
+  alreadySavedAs: boolean;
+  subscription: string | null;
+  email: string | null;
+}
+
+// Begin a browser sign-in. The caller opens `url` and holds the session (PKCE
+// secrets) in memory for completeLogin; nothing is persisted or printed here.
+export function startLogin(): LoginSession {
+  return beginLogin();
+}
+
+// Complete a browser sign-in: exchange the pasted code, fetch the account's
+// identity, and save it as a named token. The live Claude Code login is never
+// read or written, so there is nothing to sync, back up, or restart.
+export async function completeLogin(
+  name: string | undefined,
+  pasted: string,
+  session: LoginSession,
+): Promise<LoginResult> {
+  if (!name) throw new CliError('usage: claude-token new <name>');
+  const oauth = await exchangeCode(pasted, session);
+  const { profile, subscriptionType } = await fetchProfile(oauth.accessToken);
+  if (subscriptionType) oauth.subscriptionType = subscriptionType;
+
+  const store = loadStore();
+  const now = Date.now();
+  const info = {
+    subscription: oauth.subscriptionType ?? null,
+    email: profile?.oauthAccount?.emailAddress ?? null,
+  };
+
+  // Same account already saved under another name: update that entry in place.
+  const match = indexOfCurrent(store, { oauth, account: profile });
+  if (match !== -1 && store.tokens[match].name !== name) {
+    syncEntry(store, match, { oauth, account: profile }, now);
+    saveStore(store);
+    return { ...info, created: false, alreadySavedAs: true, name: store.tokens[match].name };
+  }
+
+  const { created } = upsert(store, name, { oauth, account: profile }, now);
+  saveStore(store);
+  return { ...info, created, alreadySavedAs: false, name };
 }
 
 export function removeEntry(ref: string | undefined): RemoveResult {

@@ -56,12 +56,13 @@ export function resolveRef(store: Store, arg: string | undefined): { entry: Stor
 }
 
 // Create or replace the entry named `name` with a snapshot { oauth, account }.
+// Replacing keeps the entry's lastUsedAt; a fresh snapshot does not mean "used".
 export function upsert(
   store: Store,
   name: string,
   snapshot: CapturedSnapshot,
   savedAt: number,
-): { entry: StoreEntry; created: boolean } {
+): { entry: StoreEntry; index: number; created: boolean } {
   const entry: StoreEntry = {
     name,
     oauth: clone(snapshot.oauth),
@@ -70,9 +71,18 @@ export function upsert(
   };
   const existing = store.tokens.findIndex((t) => t.name === name);
   const created = existing === -1;
-  if (created) store.tokens.push(entry);
-  else store.tokens[existing] = entry;
-  return { entry, created };
+  if (created) {
+    store.tokens.push(entry);
+  } else {
+    entry.lastUsedAt = store.tokens[existing].lastUsedAt;
+    store.tokens[existing] = entry;
+  }
+  return { entry, index: created ? store.tokens.length - 1 : existing, created };
+}
+
+// Stamp the moment an entry was (last) the active login.
+export function touchLastUsed(store: Store, index: number, at: number): void {
+  store.tokens[index].lastUsedAt = at;
 }
 
 // Refresh a stored entry's snapshot in place (used when switching away). Keeps a

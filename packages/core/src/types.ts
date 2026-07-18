@@ -35,12 +35,14 @@ export interface AccountConfigFile {
   userID?: string;
 }
 
-// A saved token in this tool's own store.
+// A saved token in this tool's own store. lastUsedAt is the last moment the
+// entry was the active login as observed by this tool; absent if never active.
 export interface StoreEntry {
   name: string;
   oauth: OAuthBlob;
   account: AccountProfile | null;
   savedAt: number;
+  lastUsedAt?: number;
 }
 
 export interface Store {
@@ -67,6 +69,7 @@ export interface EntryRow {
   subscription: string | null;
   email: string | null;
   savedAt: number | null;
+  lastUsedAt: number | null;
 }
 
 // One usage window (5-hour or weekly). utilization is normalized to 0–100 percent.
