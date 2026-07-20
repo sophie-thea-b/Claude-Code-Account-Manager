@@ -1,6 +1,6 @@
 {
   "name": "claude-token-gui",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "Electron dashboard for claude-token. A front-end over @claude-token/core; never published.",

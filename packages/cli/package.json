@@ -1,6 +1,6 @@
 {
   "name": "claude-token",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Switch between Claude Code subscription login tokens by name or index.",
   "type": "module",
   "bin": {

@@ -27,6 +27,8 @@ straight into the token store without touching the live login.
   It depends on `@claude-token/core` via `workspace:*`, so publishing it to npm requires either
   publishing the core too or bundling core into its `dist` at release time (decided in Phase 5).
 - **GUI**: `packages/gui` is `private` — distributed as unsigned GitHub Releases builds, never npm.
+- **Versioning**: the three packages share one lockstep version via Changesets (see
+  Versioning & releases). The GUI installer filename tracks `packages/gui`'s version.
 
 ### Development & Testing
 - **Build**: `pnpm build` (runs `pnpm -r run build` in topological order: core → cli → gui).
@@ -36,7 +38,7 @@ straight into the token store without touching the live login.
   mocked (no network). No linter.
 - `packages/core/src/backend.ts` honors `CLAUDE_TOKEN_BACKEND=file|keychain` for sandboxed runs.
 - **No CI/CD or Docker.** `.gitignore` covers `node_modules/`, `dist/`, the renderer bundle,
-  and OS/IDE noise.
+  the packaged GUI `release/` artifacts, and OS/IDE noise.
 
 ## Project Architecture
 
@@ -46,7 +48,8 @@ A pnpm workspace: **one shared core, two front-ends**. Each package owns its own
 Claude-Token-Switcher/
 ├── pnpm-workspace.yaml        # packages/*
 ├── tsconfig.base.json         # shared compiler options; each package extends it
-├── package.json               # private workspace root: build/typecheck/test/gui scripts
+├── package.json               # private workspace root: build/typecheck/test/gui/versioning scripts
+├── .changeset/                # Changesets config + pending version bumps (lockstep releases)
 ├── scripts/usage-probe.mjs    # dev probe: real usage for every saved token
 └── packages/
     ├── core/                  # @claude-token/core — domain logic, no presentation
@@ -191,6 +194,19 @@ values are escaped through `securityQuote`. Older macOS setups store credentials
 instead of the Keychain, so both read and write fall back to `fileBackend` when the Keychain
 item is absent. Shelling out to `security` also means the Keychain ACL is bound to `security`
 itself, so the GUI gets the same behaviour as the CLI without a new per-app prompt.
+
+### Versioning & releases
+`@claude-token/core`, `claude-token` (CLI), and `claude-token-gui` share one lockstep version,
+managed with Changesets. `.changeset/config.json` puts all three in a `fixed` group so they
+always bump together to the same version; `commit: false` means the tool edits files but never
+commits or tags. The private workspace root is not versioned by Changesets, so its
+`package.json` version is cosmetic and unused.
+
+- `pnpm changeset` records a change as a markdown file in `.changeset/` (bump level + summary).
+- `pnpm version:packages` (`changeset version`) consumes all pending changesets: it bumps the
+  three package versions together and writes each package's `CHANGELOG.md`.
+- Rebuild afterwards. The GUI installer filename (`claude-token Setup <version>.exe`) follows
+  `packages/gui`'s version, so bumping is what changes it.
 
 ### Conventions to follow
 - **Import the core only through `@claude-token/core`.** No relative paths into another package,

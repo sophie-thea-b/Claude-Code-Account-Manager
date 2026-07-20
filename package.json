@@ -15,12 +15,17 @@
     "gui": "pnpm run build && pnpm -C packages/gui start",
     "gui:dev": "pnpm -C packages/core build && pnpm -C packages/gui dev",
     "gui:app": "pnpm run build && pnpm -C packages/gui run app",
-    "gui:installer": "pnpm run build && pnpm -C packages/gui run installer"
+    "gui:installer": "pnpm run build && pnpm -C packages/gui run installer",
+    "changeset": "changeset",
+    "version:packages": "changeset version"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
       "electron",
       "esbuild"
     ]
+  },
+  "devDependencies": {
+    "@changesets/cli": "^2.31.1"
   }
 }
