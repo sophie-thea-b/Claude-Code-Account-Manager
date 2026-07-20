@@ -226,8 +226,9 @@ export async function completeLogin(
 ): Promise<LoginResult> {
   if (!name) throw new CliError('usage: claude-token new <name>');
   const oauth = await exchangeCode(pasted, session);
-  const { profile, subscriptionType } = await fetchProfile(oauth.accessToken);
+  const { profile, subscriptionType, rateLimitTier } = await fetchProfile(oauth.accessToken);
   if (subscriptionType) oauth.subscriptionType = subscriptionType;
+  if (rateLimitTier) oauth.rateLimitTier = rateLimitTier;
 
   const store = loadStore();
   const now = Date.now();

@@ -240,7 +240,7 @@ function mockLoginFetch(tag, extras = {}) {
     }
     return new Response(
       JSON.stringify({
-        account: { uuid: `uuid-${tag}`, email_address: `${tag}@example.com`, ...extras },
+        account: { uuid: `uuid-${tag}`, email: `${tag}@example.com`, ...extras },
       }),
       { status: 200 },
     );

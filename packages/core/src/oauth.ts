@@ -100,20 +100,21 @@ export async function exchangeCode(
 export interface ProfileResult {
   profile: AccountProfile | null;
   subscriptionType: string | null;
+  rateLimitTier: string | null;
 }
 
 // The token response carries no identity, so the subscription tier has to be
-// inferred from whichever profile field spells it out.
+// inferred from the profile. Individual plans set the account flags; team and
+// enterprise plans only spell it out in organization_type (e.g. "claude_team").
 function detectSubscription(body: Record<string, unknown>): string | null {
   const acc = (body.account ?? {}) as Record<string, unknown>;
   if (acc.has_claude_max === true) return 'max';
   if (acc.has_claude_pro === true) return 'pro';
-  const org = (body.organization ?? {}) as Record<string, unknown>;
-  for (const hint of [org.organization_type, org.billing_type, org.rate_limit_tier]) {
-    if (typeof hint !== 'string') continue;
-    if (hint.includes('max')) return 'max';
-    if (hint.includes('pro')) return 'pro';
-    if (hint.includes('enterprise')) return 'enterprise';
+  const orgType = (body.organization as Record<string, unknown> | undefined)?.organization_type;
+  if (typeof orgType === 'string') {
+    for (const tier of ['max', 'pro', 'team', 'enterprise']) {
+      if (orgType.includes(tier)) return tier;
+    }
   }
   return null;
 }
@@ -122,6 +123,7 @@ function detectSubscription(body: Record<string, unknown>): string | null {
 // reads. Best-effort: a login works without a profile (identity matching falls
 // back to token equality), so any failure degrades to nulls instead of throwing.
 export async function fetchProfile(accessToken: string): Promise<ProfileResult> {
+  const empty = { profile: null, subscriptionType: null, rateLimitTier: null };
   try {
     const res = await fetch(OAUTH_PROFILE_URL, {
       method: 'GET',
@@ -131,15 +133,23 @@ export async function fetchProfile(accessToken: string): Promise<ProfileResult> 
         'User-Agent': USAGE_USER_AGENT,
       },
     });
-    if (!res.ok) return { profile: null, subscriptionType: null };
+    if (!res.ok) return empty;
     const body = (await res.json()) as Record<string, unknown>;
     const subscriptionType = detectSubscription(body);
+    const org = (body.organization ?? {}) as Record<string, unknown>;
+    const rateLimitTier =
+      typeof org.rate_limit_tier === 'string' ? org.rate_limit_tier : null;
     const acc = (body.account ?? {}) as Record<string, unknown>;
-    if (typeof acc.uuid !== 'string') return { profile: null, subscriptionType };
+    if (typeof acc.uuid !== 'string') return { profile: null, subscriptionType, rateLimitTier };
     const oauthAccount: OAuthAccount = { accountUuid: acc.uuid };
-    if (typeof acc.email_address === 'string') oauthAccount.emailAddress = acc.email_address;
-    return { profile: { oauthAccount }, subscriptionType };
+    if (typeof acc.email === 'string') oauthAccount.emailAddress = acc.email;
+    if (typeof acc.display_name === 'string') oauthAccount.displayName = acc.display_name;
+    if (typeof org.uuid === 'string') oauthAccount.organizationUuid = org.uuid;
+    if (typeof org.name === 'string') oauthAccount.organizationName = org.name;
+    if (typeof org.organization_type === 'string') oauthAccount.organizationType = org.organization_type;
+    if (typeof org.billing_type === 'string') oauthAccount.billingType = org.billing_type;
+    return { profile: { oauthAccount }, subscriptionType, rateLimitTier };
   } catch {
-    return { profile: null, subscriptionType: null };
+    return empty;
   }
 }

@@ -70,31 +70,63 @@ test('exchangeCode maps an HTTP failure to a retryable CliError', async () => {
   );
 });
 
-test('fetchProfile maps account identity and subscription hints', async () => {
+test('fetchProfile maps account identity, org fields, and subscription hints', async () => {
   globalThis.fetch = async () =>
     new Response(
       JSON.stringify({
-        account: { uuid: 'uuid-1', email_address: 'a@example.com', has_claude_max: true },
-        organization: { organization_type: 'claude_max' },
+        account: { uuid: 'uuid-1', email: 'a@example.com', display_name: 'Ada', has_claude_max: true },
+        organization: {
+          uuid: 'org-1',
+          name: 'Acme',
+          organization_type: 'claude_max',
+          billing_type: 'stripe_subscription',
+          rate_limit_tier: 'default_claude_max_5x',
+        },
       }),
       { status: 200 },
     );
   const r = await fetchProfile('tok');
   assert.deepEqual(r.profile, {
-    oauthAccount: { accountUuid: 'uuid-1', emailAddress: 'a@example.com' },
+    oauthAccount: {
+      accountUuid: 'uuid-1',
+      emailAddress: 'a@example.com',
+      displayName: 'Ada',
+      organizationUuid: 'org-1',
+      organizationName: 'Acme',
+      organizationType: 'claude_max',
+      billingType: 'stripe_subscription',
+    },
   });
   assert.equal(r.subscriptionType, 'max');
+  assert.equal(r.rateLimitTier, 'default_claude_max_5x');
+});
+
+test('fetchProfile reads the team tier from organization_type', async () => {
+  globalThis.fetch = async () =>
+    new Response(
+      JSON.stringify({
+        account: { uuid: 'uuid-2', email: 't@example.com', has_claude_max: false, has_claude_pro: false },
+        organization: { organization_type: 'claude_team', rate_limit_tier: 'default_raven' },
+      }),
+      { status: 200 },
+    );
+  const r = await fetchProfile('tok');
+  assert.equal(r.subscriptionType, 'team');
+  assert.equal(r.rateLimitTier, 'default_raven');
+  assert.equal(r.profile.oauthAccount.emailAddress, 't@example.com');
 });
 
 test('fetchProfile degrades to nulls on errors or unknown shapes', async () => {
+  const empty = { profile: null, subscriptionType: null, rateLimitTier: null };
+
   globalThis.fetch = async () => new Response('nope', { status: 403 });
-  assert.deepEqual(await fetchProfile('tok'), { profile: null, subscriptionType: null });
+  assert.deepEqual(await fetchProfile('tok'), empty);
 
   globalThis.fetch = async () => {
     throw new Error('offline');
   };
-  assert.deepEqual(await fetchProfile('tok'), { profile: null, subscriptionType: null });
+  assert.deepEqual(await fetchProfile('tok'), empty);
 
   globalThis.fetch = async () => new Response(JSON.stringify({ unexpected: true }), { status: 200 });
-  assert.deepEqual(await fetchProfile('tok'), { profile: null, subscriptionType: null });
+  assert.deepEqual(await fetchProfile('tok'), empty);
 });

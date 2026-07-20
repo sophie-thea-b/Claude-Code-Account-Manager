@@ -4,19 +4,29 @@
 // preserved at runtime because gateways mutate the parsed object rather than
 // rebuilding it.
 
-// The subscription OAuth blob stored under `claudeAiOauth`.
+// The subscription OAuth blob stored under `claudeAiOauth`. subscriptionType and
+// rateLimitTier are what /status reads to show the plan; a login missing them
+// reads as a bare "Claude API account".
 export interface OAuthBlob {
   accessToken?: string;
   refreshToken?: string;
   subscriptionType?: string;
+  rateLimitTier?: string;
   expiresAt?: number;
   scopes?: string[];
 }
 
 // The cached account identity that drives the email/org shown by /status.
+// Only the fields this tool sets are declared; a native login's blob carries
+// more, preserved at runtime.
 export interface OAuthAccount {
   accountUuid?: string;
   emailAddress?: string;
+  displayName?: string;
+  organizationUuid?: string;
+  organizationName?: string;
+  organizationType?: string;
+  billingType?: string;
 }
 
 export interface AccountProfile {
