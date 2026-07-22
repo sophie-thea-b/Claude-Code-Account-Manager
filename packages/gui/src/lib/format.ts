@@ -6,6 +6,11 @@ export function pct(n: number): number {
   return Math.max(0, Math.min(100, Math.round(n)));
 }
 
+// Subscription tier with a display fallback, e.g. "max" / "team" / "unknown".
+export function subscriptionLabel(subscription: string | null): string {
+  return subscription || 'unknown';
+}
+
 // Time until an ISO reset timestamp, relative to nowMs: "2h 14m", "3d 4h",
 // "45m", "<1m", or "now" once it has passed. "?" if unparseable.
 export function countdown(resetsAt: string, nowMs: number): string {

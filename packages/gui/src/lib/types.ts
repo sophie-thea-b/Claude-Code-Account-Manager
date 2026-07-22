@@ -9,7 +9,7 @@ export type {
   CurrentResult,
   UsageEntryResult,
   SwapResult,
-  AddResult,
+  RegisterResult,
   RemoveResult,
   RenameResult,
   LoginResult,

@@ -133,7 +133,7 @@ packages/gui  (presentation)     │               ├─► account.ts
   `ui/` is the interactive Ink dashboard for bare `claude-token` (TTY only), lazily imported so
   non-interactive commands don't pay for React.
 - **`packages/gui`** — Electron dashboard. `main.js` is the only process with Node/core access and
-  exposes 10 `ipcMain.handle` channels (`tokens:list|swap|add|remove|rename`, `current:get`,
+  exposes 10 `ipcMain.handle` channels (`tokens:list|swap|register|remove|rename`, `current:get`,
   `usage:all|refresh`, `login:begin|complete`), each wrapping the service in an
   `{ ok, data | error }` envelope. The browser sign-in's PKCE session is held in the main
   process only; the renderer sees just the pasted approval code and display-safe results.
@@ -151,7 +151,7 @@ Defined in the `ROUTES` table and `HELP` text in `packages/cli/src/cli.ts`; prin
 | *(no args)* | — | Interactive Ink menu (in a TTY): live 5h/weekly usage, arrow + Enter to switch, type-to-filter, `ctrl+r` refresh |
 | `<name\|index>` | — | Bare name/index switches directly (shorthand for `swap`) |
 | `usage` | — | Non-interactive: print 5h + weekly limits + resets for every token |
-| `add <name>` | `save` | Snapshot the current live login (token + profile) and save/update it under a name |
+| `register <name>` | — | Register the current live login (token + profile) under a name; re-snapshots in place under the same name, and reports (no duplicate) if that account is already registered under another name |
 | `new <name>` | `login` | Browser sign-in to another account; saves it without touching the current login |
 | `list` | `ls` | List saved tokens in aligned columns; `*` marks the active one |
 | `swap <name\|index>` | `change`, `use`, `switch` | Switch the active login |
@@ -185,7 +185,9 @@ Three distinct on-disk stores, each behind a dedicated gateway. All paths live i
 during use, so `store.ts indexOfCurrent` matches a live login to a stored entry by the
 stable `account.oauthAccount.accountUuid` first, falling back to token equality only for
 entries saved without a profile. `swap` therefore also re-syncs the outgoing account's live
-token back into the store before overwriting, so nothing rotated mid-session is lost.
+token back into the store before overwriting, so nothing rotated mid-session is lost. The same
+identity match keeps one entry per account: `register` reports it (no duplicate) when the live
+account is already saved under another name, and `new` updates that existing entry instead.
 
 ### macOS Keychain backend
 `backend.ts` uses the `security(1)` CLI on macOS. When editing it, preserve two safeguards:

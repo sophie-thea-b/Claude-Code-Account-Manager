@@ -137,6 +137,45 @@ button:disabled {
   border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
 }
 
+.banner.register {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.register-text {
+  flex: 1;
+  min-width: 180px;
+}
+
+.register-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.register-input {
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 5px 9px;
+  width: 150px;
+}
+
+.register-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.register-form button {
+  padding: 5px 12px;
+}
+
 .empty {
   padding: 40px 0;
   text-align: center;

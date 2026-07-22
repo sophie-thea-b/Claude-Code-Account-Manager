@@ -47,8 +47,10 @@ export interface CurrentResult {
   liveSubscription: string | null;
 }
 
-export interface AddResult {
+export interface RegisterResult {
   created: boolean;
+  // True when the live account was already saved (under `name`); nothing changed.
+  alreadyRegistered: boolean;
   name: string;
   subscription: string | null;
   email: string | null;
@@ -135,18 +137,33 @@ export function currentLogin(): CurrentResult {
   };
 }
 
-// Snapshot the current live login and save/update it under a name.
-export function addCurrent(name: string | undefined): AddResult {
-  if (!name) throw new CliError('usage: claude-token add <name>');
+// Register the current live login in the store under a name. Identity matching
+// keeps one entry per account: if the live account is already saved under a
+// different name, report that instead of duplicating; under the same name it
+// re-snapshots in place.
+export function registerCurrent(name: string | undefined): RegisterResult {
+  if (!name) throw new CliError('usage: claude-token register <name>');
   const snapshot = captureCurrent();
   const store = loadStore();
   const now = Date.now();
+  const existing = indexOfCurrent(store, snapshot);
+  if (existing !== -1 && store.tokens[existing].name !== name) {
+    const entry = store.tokens[existing];
+    return {
+      created: false,
+      alreadyRegistered: true,
+      name: entry.name,
+      subscription: entry.oauth?.subscriptionType ?? null,
+      email: entry.account?.oauthAccount?.emailAddress ?? null,
+    };
+  }
   const { index, created } = upsert(store, name, snapshot, now);
   // The snapshot is the live login, so the entry is in use right now.
   touchLastUsed(store, index, now);
   saveStore(store);
   return {
     created,
+    alreadyRegistered: false,
     name,
     subscription: snapshot.oauth.subscriptionType ?? null,
     email: snapshot.account?.oauthAccount?.emailAddress ?? null,

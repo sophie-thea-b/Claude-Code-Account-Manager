@@ -18,7 +18,7 @@ contextBridge.exposeInMainWorld('claudeToken', {
   usageAll: () => invoke('usage:all'),
   refreshUsage: () => invoke('usage:refresh'),
   swap: (ref) => invoke('tokens:swap', ref),
-  add: (name) => invoke('tokens:add', name),
+  register: (name) => invoke('tokens:register', name),
   remove: (ref) => invoke('tokens:remove', ref),
   rename: (ref, newName) => invoke('tokens:rename', ref, newName),
   loginBegin: () => invoke('login:begin'),

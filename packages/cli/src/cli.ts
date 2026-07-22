@@ -8,8 +8,7 @@ type Handler = (positionals: string[]) => void | Promise<void>;
 
 // Command name (and aliases) -> handler taking positional args.
 const ROUTES: Record<string, Handler> = {
-  add: (p) => commands.add(p[0]),
-  save: (p) => commands.add(p[0]),
+  register: (p) => commands.register(p[0]),
   new: (p) => commands.newLogin(p[0]),
   login: (p) => commands.newLogin(p[0]),
   list: () => commands.list(),
@@ -32,7 +31,7 @@ usage:
   claude-token                        interactive menu (↑/↓, enter to switch)
   claude-token <name|index>           switch straight to a saved login
   claude-token usage                  show 5h + weekly limits for every token
-  claude-token add <name>             save/update the current login under a name
+  claude-token register <name>        register the current login under a name
   claude-token new <name>             sign in to another account in the browser and save it
   claude-token list                   list saved tokens (* = currently active)
   claude-token swap <name|index>      switch the active login

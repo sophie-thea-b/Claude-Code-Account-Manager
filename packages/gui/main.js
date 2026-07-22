@@ -31,7 +31,7 @@ function registerIpc() {
     handle(() => service.usageForAll({ refreshIfExpired: true, force: true })),
   );
   ipcMain.handle('tokens:swap', (_e, ref) => handle(() => service.swapTo(ref)));
-  ipcMain.handle('tokens:add', (_e, name) => handle(() => service.addCurrent(name)));
+  ipcMain.handle('tokens:register', (_e, name) => handle(() => service.registerCurrent(name)));
   ipcMain.handle('tokens:remove', (_e, ref) => handle(() => service.removeEntry(ref)));
   ipcMain.handle('tokens:rename', (_e, ref, newName) =>
     handle(() => service.renameEntry(ref, newName)),

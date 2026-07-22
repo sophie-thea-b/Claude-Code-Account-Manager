@@ -6,7 +6,7 @@ import type {
   CurrentResult,
   UsageEntryResult,
   SwapResult,
-  AddResult,
+  RegisterResult,
   RemoveResult,
   RenameResult,
   LoginResult,
@@ -18,7 +18,7 @@ export interface ClaudeTokenApi {
   usageAll(): Promise<UsageEntryResult[]>;
   refreshUsage(): Promise<UsageEntryResult[]>;
   swap(ref: string): Promise<SwapResult>;
-  add(name: string): Promise<AddResult>;
+  register(name: string): Promise<RegisterResult>;
   remove(ref: string): Promise<RemoveResult>;
   rename(ref: string, newName: string): Promise<RenameResult>;
   loginBegin(): Promise<Record<string, never>>;

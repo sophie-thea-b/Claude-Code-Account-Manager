@@ -8,6 +8,7 @@ import { api } from './lib/api';
 import { Header } from './components/Header';
 import { TokenCard } from './components/TokenCard';
 import { AddAccountModal } from './components/AddAccountModal';
+import { RegisterBanner } from './components/RegisterBanner';
 
 const TICK_MS = 30_000;
 
@@ -156,6 +157,26 @@ export function App() {
     [loadBase, loadUsage],
   );
 
+  const onRegister = useCallback(
+    async (name: string) => {
+      setNotice('');
+      setError('');
+      try {
+        const r = await api.register(name);
+        setNotice(
+          r.alreadyRegistered
+            ? `This login is already registered as '${r.name}'.`
+            : `Registered '${r.name}'.`,
+        );
+        await loadBase();
+        await loadUsage(false);
+      } catch (e) {
+        setError((e as Error).message);
+      }
+    },
+    [loadBase, loadUsage],
+  );
+
   return (
     <div className="app">
       <Header
@@ -171,12 +192,15 @@ export function App() {
         }}
       />
       {adding ? <AddAccountModal onClose={() => setAdding(false)} onAdded={onAdded} /> : null}
+      {current?.loggedIn && !current.saved ? (
+        <RegisterBanner current={current} onRegister={onRegister} />
+      ) : null}
       {error ? <div className="banner error">{error}</div> : null}
       {notice ? <div className="banner notice">{notice}</div> : null}
       {entries.length === 0 ? (
         <div className="empty muted">
-          No saved tokens. Use <strong>Add account</strong>, or save the current login with{' '}
-          <code>claude-token add &lt;name&gt;</code>.
+          No saved tokens. Use <strong>Add account</strong>, or register the current login with{' '}
+          <code>claude-token register &lt;name&gt;</code>.
         </div>
       ) : (
         <div className="cards">

@@ -15,17 +15,21 @@ import {
   savedStatus,
 } from './format.js';
 
-export function add(name: string | undefined): void {
-  const r = service.addCurrent(name);
-  const verb = r.created ? 'saved' : 'updated';
+export function register(name: string | undefined): void {
+  const r = service.registerCurrent(name);
+  if (r.alreadyRegistered) {
+    console.log(`this login is already registered as '${r.name}'`);
+    return;
+  }
+  const verb = r.created ? 'registered' : 'updated';
   const who = r.email ? `, ${r.email}` : ', no account profile found';
-  console.log(`${verb} '${r.name}' from current login (${subscriptionLabel(r.subscription)}${who})`);
+  console.log(`${verb} '${r.name}' from the current login (${subscriptionLabel(r.subscription)}${who})`);
 }
 
 export function list(): void {
   const { entries, activeIndex } = service.listEntries();
   if (entries.length === 0) {
-    console.log('no saved tokens. Add the current login with: claude-token add <name>');
+    console.log('no saved tokens. Register the current login with: claude-token register <name>');
     return;
   }
   const nameWidth = Math.max(...entries.map((e) => e.name.length), 4);
@@ -35,7 +39,7 @@ export function list(): void {
     console.log(entryRow(row, { nameWidth, emailWidth, savedWidth }));
   }
   if (activeIndex === -1) {
-    console.log('\nnote: the current login is not saved. Save it with: claude-token add <name>');
+    console.log('\nnote: the current login is not registered. Register it with: claude-token register <name>');
   }
 }
 
@@ -50,7 +54,7 @@ export function swap(ref: string | undefined): void {
   }
   if (!r.hadProfile) {
     console.log(`note: '${r.name}' has no saved account profile; the email/org shown by`);
-    console.log("      /status may be stale. Switch to it, run /login if needed, then re-add it.");
+    console.log("      /status may be stale. Switch to it, run /login if needed, then register it.");
   }
   const who = r.email ? `, ${r.email}` : '';
   console.log(`switched to '${r.name}' (${subscriptionLabel(r.subscription)}${who})`);
@@ -64,7 +68,8 @@ export function current(): void {
     return;
   }
   if (!r.saved) {
-    console.log(`(unsaved)  ${subscriptionLabel(r.liveSubscription)}  not saved as a token`);
+    console.log(`current login: ${subscriptionLabel(r.liveSubscription)} (not registered)`);
+    console.log('register it with: claude-token register <name>');
     return;
   }
   console.log(describeEntry(r.entry as NonNullable<typeof r.entry>));
@@ -127,7 +132,7 @@ export function renameToken(ref: string | undefined, newName: string | undefined
 export async function usage(): Promise<void> {
   const results = await service.usageForAll({ refreshIfExpired: true });
   if (results.length === 0) {
-    console.log('no saved tokens. Add the current login with: claude-token add <name>');
+    console.log('no saved tokens. Register the current login with: claude-token register <name>');
     return;
   }
   const now = Date.now();

@@ -17,7 +17,7 @@ process.env.USERPROFILE = scratch; // what os.homedir() reads on Windows
 process.env.CLAUDE_TOKEN_BACKEND = 'file';
 delete process.env.CLAUDE_CONFIG_DIR;
 
-const { addCurrent, swapTo, listEntries, currentLogin, startLogin, completeLogin } = await import(
+const { registerCurrent, swapTo, listEntries, currentLogin, startLogin, completeLogin } = await import(
   '../dist/service.js'
 );
 const { backupCredentials } = await import('../dist/credentials.js');
@@ -75,10 +75,10 @@ function reset() {
   fs.rmSync(ACCOUNT_CONFIG_PATH, { force: true });
 }
 
-test('addCurrent snapshots the live login and marks it active', () => {
+test('registerCurrent snapshots the live login and marks it active', () => {
   reset();
   logIn('a');
-  const added = addCurrent('work');
+  const added = registerCurrent('work');
   assert.equal(added.created, true);
   assert.equal(added.email, 'a@example.com');
 
@@ -92,17 +92,39 @@ test('addCurrent snapshots the live login and marks it active', () => {
   assert.equal(stored.account.oauthAccount.accountUuid, 'uuid-a');
 });
 
+test('registerCurrent reports an already-registered account instead of duplicating', () => {
+  reset();
+  logIn('a');
+  registerCurrent('work');
+
+  // Still on account 'a' (registered as 'work'): a second name must not duplicate.
+  const dup = registerCurrent('duplicate');
+  assert.equal(dup.alreadyRegistered, true);
+  assert.equal(dup.created, false);
+  assert.equal(dup.name, 'work');
+  assert.equal(readJson(STORE_PATH).tokens.length, 1);
+
+  // Re-registering under the same name re-snapshots the entry in place.
+  rotateLive('a', 1);
+  const again = registerCurrent('work');
+  assert.equal(again.alreadyRegistered, false);
+  assert.equal(again.created, false);
+  const tokens = readJson(STORE_PATH).tokens;
+  assert.equal(tokens.length, 1);
+  assert.equal(tokens[0].oauth.accessToken, 'access-a-1');
+});
+
 test('lastUsedAt is stamped on add and on swap for both sides', () => {
   reset();
   logIn('a');
   const before = Date.now();
-  addCurrent('work');
+  registerCurrent('work');
   const afterAdd = readJson(STORE_PATH).tokens[0].lastUsedAt;
   assert.ok(afterAdd >= before);
   assert.equal(listEntries().entries[0].lastUsedAt, afterAdd);
 
   logIn('b');
-  addCurrent('personal');
+  registerCurrent('personal');
   const beforeSwap = Date.now();
   swapTo('work');
   const tokens = readJson(STORE_PATH).tokens;
@@ -115,7 +137,7 @@ test('lastUsedAt is stamped on add and on swap for both sides', () => {
 test('the active login is still recognized after Claude Code rotates its tokens', () => {
   reset();
   logIn('a');
-  addCurrent('work');
+  registerCurrent('work');
   rotateLive('a', 1);
 
   const current = currentLogin();
@@ -127,9 +149,9 @@ test('the active login is still recognized after Claude Code rotates its tokens'
 test('swap moves only the login fields and re-syncs the outgoing rotated token', () => {
   reset();
   logIn('a');
-  addCurrent('work');
+  registerCurrent('work');
   logIn('b');
-  addCurrent('personal');
+  registerCurrent('personal');
   rotateLive('b', 1);
 
   const r = swapTo('work');
@@ -165,7 +187,7 @@ test('swap moves only the login fields and re-syncs the outgoing rotated token',
 test('swapping to the already-active entry syncs tokens without a backup', () => {
   reset();
   logIn('a');
-  addCurrent('work');
+  registerCurrent('work');
   rotateLive('a', 3);
 
   const r = swapTo('work');
@@ -178,7 +200,7 @@ test('swapping to the already-active entry syncs tokens without a backup', () =>
 test('swapping away from an unsaved login flags it and keeps its backup', () => {
   reset();
   logIn('a');
-  addCurrent('work');
+  registerCurrent('work');
   logIn('c');
 
   const r = swapTo('work');
@@ -195,9 +217,9 @@ test('swapping away from an unsaved login flags it and keeps its backup', () => 
 test('swap accepts a numeric index and rejects bad refs with CliError', () => {
   reset();
   logIn('a');
-  addCurrent('work');
+  registerCurrent('work');
   logIn('b');
-  addCurrent('personal');
+  registerCurrent('personal');
 
   assert.equal(swapTo('0').name, 'work');
   assert.throws(() => swapTo('9'), (e) => e instanceof CliError && /out of range/.test(e.message));
@@ -209,20 +231,20 @@ test('swap to a profileless entry leaves .claude.json untouched', () => {
   reset();
   fs.mkdirSync(path.dirname(CREDENTIALS_PATH), { recursive: true });
   writeJson(CREDENTIALS_PATH, { claudeAiOauth: loginFor('p').oauth });
-  const added = addCurrent('bare');
+  const added = registerCurrent('bare');
   assert.equal(added.email, null);
 
   logIn('a');
-  addCurrent('work');
+  registerCurrent('work');
   const r = swapTo('bare');
   assert.equal(r.hadProfile, false);
   assert.equal(readJson(CREDENTIALS_PATH).claudeAiOauth.accessToken, 'access-p-0');
   assert.equal(readJson(ACCOUNT_CONFIG_PATH).oauthAccount.accountUuid, 'uuid-a');
 });
 
-test('addCurrent without a live login throws CliError', () => {
+test('registerCurrent without a live login throws CliError', () => {
   reset();
-  assert.throws(() => addCurrent('work'), (e) => e instanceof CliError && /no credentials/.test(e.message));
+  assert.throws(() => registerCurrent('work'), (e) => e instanceof CliError && /no credentials/.test(e.message));
 });
 
 // Mock the two network legs of the OAuth login: token exchange + profile.
@@ -250,7 +272,7 @@ function mockLoginFetch(tag, extras = {}) {
 test('completeLogin saves a new account without touching the live login', async () => {
   reset();
   logIn('a');
-  addCurrent('work');
+  registerCurrent('work');
 
   const session = startLogin();
   mockLoginFetch('n', { has_claude_pro: true });
@@ -274,7 +296,7 @@ test('completeLogin saves a new account without touching the live login', async 
 test('completeLogin updates an already-saved account instead of duplicating', async () => {
   reset();
   logIn('a');
-  addCurrent('work');
+  registerCurrent('work');
 
   const session = startLogin();
   mockLoginFetch('a');
