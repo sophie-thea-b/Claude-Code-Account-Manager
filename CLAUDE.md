@@ -205,8 +205,11 @@ commits or tags. The private workspace root is not versioned by Changesets, so i
 `package.json` version is cosmetic and unused.
 
 - `pnpm changeset` records a change as a markdown file in `.changeset/` (bump level + summary).
-- `pnpm version:packages` (`changeset version`) consumes all pending changesets: it bumps the
-  three package versions together and writes each package's `CHANGELOG.md`.
+- `pnpm version:packages` runs `changeset version` (bumps the three package versions together)
+  then `scripts/consolidate-changelog.mjs`, which merges the per-package changelogs Changesets
+  emits into a single root `CHANGELOG.md` and deletes them. The root file is the durable history:
+  the script drops internal dependency-bump entries, dedups identical bullets, and re-merges
+  against the existing root, so it is idempotent and the per-package files stay transient.
 - Rebuild afterwards. The GUI installer filename (`claude-token Setup <version>.exe`) follows
   `packages/gui`'s version, so bumping is what changes it.
 

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "description": "Electron dashboard for claude-token. A front-end over @claude-token/core; never published.",
-  "author": "Sophie B.",
+  "license": "MIT",
   "main": "main.js",
   "scripts": {
     "build": "vite build",

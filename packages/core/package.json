@@ -2,6 +2,7 @@
   "name": "@claude-token/core",
   "version": "1.1.0",
   "description": "Shared domain logic for claude-token: credential/account/store gateways, the usage endpoint, and the service layer. No presentation.",
+  "license": "MIT",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

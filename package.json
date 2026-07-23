@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "Workspace root: @claude-token/core plus its two front-ends, the claude-token CLI and the Electron GUI.",
+  "license": "MIT",
   "packageManager": "pnpm@10.32.1",
   "engines": {
     "node": ">=18"
@@ -17,7 +18,7 @@
     "gui:app": "pnpm run build && pnpm -C packages/gui run app",
     "gui:installer": "pnpm run build && pnpm -C packages/gui run installer",
     "changeset": "changeset",
-    "version:packages": "changeset version"
+    "version:packages": "changeset version && node scripts/consolidate-changelog.mjs"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
